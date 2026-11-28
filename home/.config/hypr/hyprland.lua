@@ -88,7 +88,9 @@ hl.config({
         repeat_rate = 50,
         repeat_delay = 250,
         follow_mouse = 1,
-        sensitivity = 0,
+        -- мышь без ускорения; при "flat" множитель скорости равен 1 + sensitivity
+        accel_profile = "flat",
+        sensitivity = -0.5,
     },
 })
 
