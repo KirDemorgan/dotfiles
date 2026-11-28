@@ -90,7 +90,7 @@ hl.config({
         follow_mouse = 1,
         -- мышь без ускорения; при "flat" множитель скорости равен 1 + sensitivity
         accel_profile = "flat",
-        sensitivity = -0.5,
+        sensitivity = -0.35,
     },
 })
 
