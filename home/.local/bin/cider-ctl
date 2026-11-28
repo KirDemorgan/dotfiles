@@ -1,0 +1,75 @@
+#!/usr/bin/env python3
+"""cider-ctl — управление плеером через MPRIS (playerctl) для оболочки lite.
+
+Оболочка (Player.qml, cider-vol) ждёт именно такой интерфейс, поэтому имя то же, что у моего личного скрипта.
+  cider-ctl metadata                — JSON {status, player, info{name, artistName, albumName, artwork{url},
+                                       durationInMillis, currentPlaybackTime, isPlaying}}
+  cider-ctl play-pause|play|pause|next|previous
+  cider-ctl seek СЕКУНДЫ
+  cider-ctl volume                  — текущая громкость 0..1
+  cider-ctl volume 0.5 | up [шаг] | down [шаг]
+  cider-ctl like on|off             — в MPRIS лайков нет, ничего не делает
+Какой плеер: играющий, иначе поставленный на паузу, иначе первый; -p ИМЯ — явно.
+"""
+import json, subprocess, sys
+
+def pc(*args, player=None):
+    cmd = ["playerctl"] + (["-p", player] if player else []) + list(args)
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=3)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return r.stdout.strip() if r.returncode == 0 else None
+
+def pick(forced):
+    if forced: return forced
+    names = (pc("-l") or "").split()
+    best = None
+    for n in names:
+        st = pc("status", player=n)
+        if st == "Playing": return n
+        if st == "Paused" and best is None: best = n
+    return best or (names[0] if names else None)
+
+def num(x, d=0.0):
+    try: return float(x)
+    except (TypeError, ValueError): return d
+
+def main(argv):
+    forced, args, i = None, [], 0
+    while i < len(argv):
+        if argv[i] in ("-p", "--player") and i + 1 < len(argv): forced = argv[i + 1]; i += 2; continue
+        if argv[i].startswith("--"): i += 1; continue          # --ym / --cider из cider-vol: у MPRIS не нужны
+        args.append(argv[i]); i += 1
+    cmd = args[0] if args else "metadata"
+    p = pick(forced)
+    if cmd == "metadata":
+        if not p: print(json.dumps({"status": "error"})); return 1
+        sep = "\x1f"
+        fmt = sep.join(["{{title}}", "{{artist}}", "{{album}}", "{{mpris:artUrl}}", "{{mpris:length}}", "{{status}}"])
+        raw = pc("metadata", "--format", fmt, player=p)
+        if raw is None: print(json.dumps({"status": "error"})); return 1
+        f = (raw.split(sep) + [""] * 6)[:6]
+        print(json.dumps({"status": "ok", "player": p, "info": {
+            "name": f[0], "artistName": f[1], "albumName": f[2], "artwork": {"url": f[3]},
+            "durationInMillis": num(f[4]) / 1000, "currentPlaybackTime": num(pc("position", player=p)),
+            "isPlaying": f[5] == "Playing", "inFavorites": False, "isLiked": False}}, ensure_ascii=False))
+        return 0
+    if not p: return 1
+    if cmd in ("play-pause", "play", "pause", "next", "previous"):
+        pc(cmd, player=p)
+    elif cmd == "seek" and len(args) > 1:
+        pc("position", str(max(0.0, num(args[1]))), player=p)
+    elif cmd == "volume":
+        if len(args) == 1:
+            print(f"{num(pc('volume', player=p)):.3f}")
+        elif args[1] in ("up", "down"):
+            step = num(args[2], 0.025) if len(args) > 2 else 0.025
+            pc("volume", f"{step}{'+' if args[1] == 'up' else '-'}", player=p)
+            print(f"{num(pc('volume', player=p)):.3f}")
+        else:
+            pc("volume", str(max(0.0, min(1.0, num(args[1])))), player=p)
+    return 0
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

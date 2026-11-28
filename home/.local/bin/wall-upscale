@@ -1,0 +1,15 @@
+#!/bin/bash
+# wall-upscale МОДЕЛЬ ФАЙЛ [ШИРИНА] — апскейл upscayl-ncnn до нужной ширины; печатает {"path": …} или {"error": …}
+model=${1:-upscayl-standard-4x}; src=$2; want=${3:-2560}; soft=$4   # soft: если уже достаточно большая — вернуть исходник
+out=$HOME/Pictures/wp/upscaled; mkdir -p "$out"
+err() { printf '{"error": "%s"}\n' "$1"; exit 1; }
+[ -f "$src" ] || err "файла нет"
+w=$(magick identify -format %w "$src[0]" 2>/dev/null) || err "не разобрать картинку"
+if [ "$w" -ge "$want" ]; then [ -n "$soft" ] && { printf '{"path": "%s", "skipped": true}\n' "$src"; exit 0; }; err "уже ${w}px — апскейл не нужен"; fi
+s=$(( (want + w - 1) / w )); [ $s -lt 2 ] && s=2; [ $s -gt 4 ] && s=4
+b=$(basename "${src%.*}"); dst="$out/$b-${model%-4x}-x$s.jpg"
+if [ ! -f "$dst" ]; then
+  upscayl-ncnn -i "$src" -o "$dst" -n "$model" -m /usr/share/upscayl/models -z 4 -s $s -f jpg -c 95 >/dev/null 2>&1 || err "upscayl не отработал"
+fi
+[ -s "$dst" ] || err "пустой результат"
+printf '{"path": "%s"}\n' "$dst"

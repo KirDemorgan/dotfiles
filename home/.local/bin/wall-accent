@@ -1,0 +1,200 @@
+#!/usr/bin/python3 -I
+"""Акцентный цвет из обоев для quickshell (lite).
+
+wall-accent [картинка]   — без аргумента берёт то, что сейчас показывает awww.
+Пишет ~/.cache/qs-lite/accent.json: primary (светлый — значки и текст),
+accent (насыщенный — заливка включённых переключателей). qs следит за файлом.
+И ~/.config/mango/accent.conf — те же цвета для того, что рисует mango (рамка фокуса,
+табы монокля и групп, метки прыжка, тень перетаскивания); mango перечитывает его сам.
+И строки «// акцент» в ~/.config/fastfetch/config.jsonc — ключи и логотип fastfetch.
+"""
+import colorsys
+import re
+import json
+import os
+import subprocess
+import sys
+
+from PIL import Image
+
+OUT = os.path.expanduser("~/.cache/qs-lite/accent.json")
+MANGO = os.path.expanduser("~/.config/mango/accent.conf")
+HYPR = os.path.expanduser("~/.config/hypr/accent.lua")
+FASTFETCH = os.path.expanduser("~/.config/fastfetch/config.jsonc")
+DEFAULT = {"primary": "#a6c8ff", "accent": "#0a84ff"}
+
+
+def current_wallpaper():
+    try:
+        out = subprocess.run(["awww", "query"], capture_output=True, text=True, timeout=3).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    # основной монитор первым, потом любой
+    lines = sorted(out.splitlines(), key=lambda l: "DP-3:" not in l)
+    for line in lines:
+        if "image: " in line:
+            return line.split("image: ", 1)[1].strip()
+    return None
+
+
+def hexcolor(h, l, s):
+    r, g, b = colorsys.hls_to_rgb(h, l, s)
+    return "#%02x%02x%02x" % (round(r * 255), round(g * 255), round(b * 255))
+
+
+def pick(path):
+    img = Image.open(path).convert("RGB")
+    img.thumbnail((96, 96))
+    pal = img.quantize(colors=12, method=Image.Quantize.MEDIANCUT)
+    rgb = pal.getpalette()
+    best, best_score = None, 0.0
+    for count, idx in pal.getcolors():
+        r, g, b = (c / 255 for c in rgb[idx * 3: idx * 3 + 3])
+        h, l, s = colorsys.rgb_to_hls(r, g, b)
+        # нужен заметный и насыщенный цвет; совсем тёмное и пересвеченное почти не считается
+        score = count * s ** 1.5 * (1.0 if 0.18 < l < 0.85 else 0.15)
+        if score > best_score:
+            best, best_score = (h, l, s), score
+    if best is None or best[2] < 0.12:          # почти ч/б обои — оставляем стандартный цвет
+        return dict(DEFAULT)
+    h, _, s = best
+    return {
+        "primary": hexcolor(h, 0.78, min(1.0, max(s, 0.55))),
+        "accent": hexcolor(h, 0.47, min(0.9, max(s, 0.6))),
+    }
+
+
+def mango_has_border_fx():
+    """Градиентные ключи есть только в своей сборке mango (mango-fx) — старый бинарник ругнётся на них."""
+    try:
+        return b"border_anim_ms" in open("/usr/bin/mango", "rb").read()
+    except OSError:
+        return False
+
+
+def shift_hue(hexcolor_, deg, l=None):
+    r, g, b = (int(hexcolor_.lstrip("#")[i:i + 2], 16) / 255 for i in (0, 2, 4))
+    h, li, s = colorsys.rgb_to_hls(r, g, b)
+    return hexcolor((h + deg / 360) % 1.0, li if l is None else l, s)
+
+
+def mango_conf(primary, accent):
+    """0xRRGGBBAA-цвета для mango: светлый акцент — текст и рамка, тёмная подложка с оттенком акцента."""
+    p = primary.lstrip("#")
+    a = tuple(int(accent.lstrip("#")[i:i + 2], 16) for i in (0, 2, 4))
+    base = (0x0d, 0x0d, 0x11)
+    tint = "%02x%02x%02x" % tuple(round(b + (c - b) * 0.30) for b, c in zip(base, a))
+    acc = "%02x%02x%02x" % a
+    return "\n".join([
+        "# сгенерировано wall-accent — не править руками",
+        f"focus_color=0x{p}ff",
+        f"maximized_screen_color=0x{p}ff",
+        f"drop_color=0x{acc}55",
+        f"tab_bar_decorate_focus_fg_color=0x{p}ff",
+        f"tab_bar_decorate_focus_bg_color=0x{tint}e6",
+        f"group_bar_decorate_focus_fg_color=0x{p}ff",
+        f"group_bar_decorate_focus_bg_color=0x{tint}e6",
+        f"jump_label_decorate_border_color=0x{p}59",
+        *( [f"focus_color_2=0x{shift_hue(primary, 38).lstrip('#')}ff",
+            f"focus_color_3=0x{shift_hue(accent, -42, 0.62).lstrip('#')}ff",
+            "border_anim_ms=9000"] if mango_has_border_fx() else [] ),
+        "jump_label_decorate_focus_fg_color=0x000000ff",
+        f"jump_label_decorate_focus_bg_color=0x{p}ff",
+        "",
+    ])
+
+
+def hypr_lua(primary, accent):
+    """Цвета рамки для Hyprland (hyprland.lua → conf/look.lua подключает accent.lua): градиент из трёх оттенков."""
+    c1 = primary.lstrip("#")
+    c2 = shift_hue(primary, 38).lstrip("#")
+    c3 = shift_hue(accent, -42, 0.62).lstrip("#")
+    return "\n".join([
+        "-- сгенерировано wall-accent — не править руками",
+        "return {",
+        f'    c1 = "rgba({c1}ff)", c2 = "rgba({c2}ff)", c3 = "rgba({c3}ff)",',
+        '    urgent = "rgba(ff7a85ff)",',
+        "}",
+        "",
+    ])
+
+
+def fastfetch_conf(primary, accent):
+    """Перекрасить строки с пометкой «// акцент» в конфиге fastfetch (ключи, заголовок, логотип)."""
+    try:
+        lines = open(FASTFETCH).read().split("\n")
+    except OSError:
+        return
+    rgb = lambda h: "38;2;%d;%d;%d" % tuple(int(h.lstrip("#")[i:i + 2], 16) for i in (0, 2, 4))
+    p, a = rgb(primary), rgb(accent)
+    out = []
+    for line in lines:
+        if "// акцент" in line:
+            if '"1":' in line and '"2":' in line:
+                line = re.sub(r'"1": "[^"]*"', '"1": "%s"' % p, line)
+                line = re.sub(r'"2": "[^"]*"', '"2": "%s"' % a, line)
+            else:
+                line = re.sub(r'"38;2;[0-9;]*"', '"%s"' % p, line)
+        out.append(line)
+    text = "\n".join(out)
+    if text != "\n".join(lines):
+        write_atomic(FASTFETCH, text)
+
+
+def greeter_sync(path, data):
+    """Экран входа (greetd) читает обои и акцент из /var/lib/qs-greeter — обновляем вместе со сменой обоев."""
+    d = "/var/lib/qs-greeter"
+    if not os.access(d, os.W_OK):
+        return
+    try:
+        write_atomic(d + "/accent.json", json.dumps({"primary": data["primary"], "accent": data["accent"]}))
+        if path and os.path.exists(path):
+            subprocess.Popen(["sh", "-c", 'magick "$1" -resize 1920x1080^ -quality 88 "$2.tmp" && mv "$2.tmp" "$2" && chmod 644 "$2"',
+                              "sync", path, d + "/wall.jpg"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    except OSError:
+        pass
+
+
+def write_atomic(path, text):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = path + ".tmp"
+    with open(tmp, "w") as f:
+        f.write(text)
+    os.replace(tmp, path)
+
+
+def main():
+    path = sys.argv[1] if len(sys.argv) > 1 else current_wallpaper()
+    try:
+        data = pick(path) if path else dict(DEFAULT)
+    except (OSError, ValueError) as e:
+        print(f"wall-accent: {e}", file=sys.stderr)
+        data = dict(DEFAULT)
+    data["image"] = path or ""
+    # атомарно — qs и mango не прочитают половину файла
+    write_atomic(OUT, json.dumps(data))
+    conf = mango_conf(data["primary"], data["accent"])
+    try:
+        old = open(MANGO).read()
+    except OSError:
+        old = ""
+    if conf != old:                              # mango перечитывает конфиг на каждое изменение
+        write_atomic(MANGO, conf)
+    # Hyprland: свои цвета рамки; конфиг перечитываем, только если файл изменился
+    if os.path.isdir(os.path.dirname(HYPR)):
+        hconf = hypr_lua(data["primary"], data["accent"])
+        try:
+            hold = open(HYPR).read()
+        except OSError:
+            hold = ""
+        if hconf != hold:
+            write_atomic(HYPR, hconf)
+            if os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):
+                subprocess.run(["hyprctl", "reload"], capture_output=True, timeout=5)
+    greeter_sync(path, data)
+    fastfetch_conf(data["primary"], data["accent"])
+    print(data["primary"], data["accent"])
+
+
+if __name__ == "__main__":
+    main()

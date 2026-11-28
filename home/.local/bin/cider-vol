@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Громкость плеера через cider-ctl (по умолчанию — тот, что сейчас играет).
+#   cider-vol up|down [--ym|--cider|-p <name>] [шаг]
+# Шаг по умолчанию 0.025 (2.5%), можно задать через CIDER_VOLUME_STEP.
+dir="$1"; shift
+opts=(); step="${CIDER_VOLUME_STEP:-0.025}"
+while (($#)); do
+  case "$1" in
+    -p|--player) opts+=("$1" "$2"); shift ;;
+    --*)         opts+=("$1") ;;
+    *)           step="$1" ;;
+  esac
+  shift
+done
+@HOME@/.local/bin/cider-ctl "${opts[@]}" volume "$dir" "$step"
+rc=$?
+# OSD в quickshell (если он запущен)
+qs -c lite ipc call osd player >/dev/null 2>&1 &
+exit $rc

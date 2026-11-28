@@ -1,0 +1,55 @@
+#!/usr/bin/env python3
+"""qs-procs PID… — что сейчас запущено в окне терминала: самый молодой потомок процесса (JSON {pid: {cmd, args, cwd, idle}})."""
+import json, os, sys
+
+def stat(pid):
+    try:
+        s = open(f"/proc/{pid}/stat").read()
+        r = s.rindex(")")
+        f = s[r + 2:].split()
+        return int(f[1]), int(f[19])           # ppid, starttime
+    except Exception:
+        return None
+
+kids = {}
+for d in os.listdir("/proc"):
+    if d.isdigit():
+        st = stat(d)
+        if st: kids.setdefault(st[0], []).append((st[1], int(d)))
+
+def agent(pid):
+    # Claude Code и подобные «хозяева»: их дочерние процессы (команды агента) не показываем
+    try:
+        comm = open(f"/proc/{pid}/comm").read().strip()
+        cl = open(f"/proc/{pid}/cmdline").read().replace("\0", " ")
+        return comm in ("claude", "node", "bun") and "claude" in cl
+    except Exception:
+        return False
+
+def leaf(pid):
+    seen = 0
+    while kids.get(pid) and seen < 12 and not agent(pid):
+        pid = max(kids[pid])[1]               # самый молодой потомок
+        seen += 1
+    return pid
+
+SHELLS = {"bash", "zsh", "fish", "sh", "dash", "nu", "xonsh"}
+out = {}
+for a in sys.argv[1:]:
+    try:
+        p = leaf(int(a))
+        comm = open(f"/proc/{p}/comm").read().strip()
+        args = open(f"/proc/{p}/cmdline").read().split("\0")
+        args = [x for x in args if x]
+        try: cwd = os.readlink(f"/proc/{p}/cwd")
+        except Exception: cwd = ""
+        cmd = comm
+        joined = " ".join(args)
+        if "claude" in joined and comm in ("node", "claude", "bun"): cmd = "Claude Code"
+        elif comm in ("python", "python3") and len(args) > 1: cmd = os.path.basename(args[1])
+        elif comm.startswith("nvim") or comm == "vim": cmd = "nvim"
+        out[a] = {"cmd": cmd, "args": " ".join(args[1:3])[:60], "cwd": cwd.replace(os.path.expanduser("~"), "~", 1),
+                  "idle": comm in SHELLS}
+    except Exception:
+        pass
+print(json.dumps(out, ensure_ascii=False))

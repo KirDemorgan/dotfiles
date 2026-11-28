@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+# Обои через awww.
+#   wallpick                      — меню выбора (fuzzel)
+#   wallpick [опции] <файл>       — поставить файл
+# Опции (их передаёт пикер qs):
+#   --resize crop|fit|stretch|no  — заполнить (по умолчанию) / вписать / растянуть / как есть
+#   --gravity center|top|bottom|left|right|top-left|top-right|bottom-left|bottom-right — какую часть оставить при crop
+#   --fill RRGGBB                 — цвет полей при fit / no
+#   --outputs DP-3,DP-1       — только на эти мониторы (по умолчанию — на все)
+dir="${WALLPAPER_DIR:-$HOME/Изображения/Wallpapers}"
+cache="${XDG_CACHE_HOME:-$HOME/.cache}/wallpick"
+resize="" gravity="" fill="" outputs="" anim="${WALL_ANIM:-dynamic}" img=""
+while (($#)); do
+  case "$1" in
+    --resize)  resize="$2"; shift ;;
+    --gravity) gravity="$2"; shift ;;
+    --fill)    fill="$2"; shift ;;
+    --outputs) outputs="$2"; shift ;;
+    --anim)    anim="$2"; shift ;;
+    *)         img="$1" ;;
+  esac
+  shift
+done
+if [[ -z "$img" ]]; then
+  pkill -x fuzzel && exit 0
+  mkdir -p "$cache"
+  mapfile -t files < <(find "$dir" -maxdepth 2 -type f \( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' -o -iname '*.webp' \) -printf '%P\n' | sort)
+  for f in "${files[@]}"; do      # fuzzel умеет только png/svg — делаем png-превью
+    t="$cache/${f//\//_}.png"
+    [[ -s "$t" && "$t" -nt "$dir/$f" ]] || vipsthumbnail "$dir/$f" -s 256x144 -m centre -o "$t" 2>/dev/null
+  done
+  name=$(for f in "${files[@]}"; do printf '%s\0icon\x1f%s\n' "$f" "$cache/${f//\//_}.png"; done \
+    | fuzzel --dmenu --prompt "󰸉  " --placeholder "Обои…" --line-height 92 --lines 6 --width 46) || exit 0
+  img="$dir/$name"
+fi
+[[ -f "$img" ]] || exit 1
+pgrep -x awww-daemon >/dev/null || { setsid -f awww-daemon; sleep 0.5; }
+# анимация смены: dynamic — случайный динамичный эффект с плавным торможением; иначе конкретный
+rnd() { echo $((RANDOM % $1)); }
+[[ "$anim" == dynamic ]] && case $(rnd 5) in 0) anim=wave ;; 1) anim=grow ;; 2) anim=wipe ;; 3) anim=outer ;; *) anim=any ;; esac
+args=(--transition-fps 60 --transition-bezier .22,1,.36,1)
+case "$anim" in
+  none)  args+=(--transition-type none) ;;
+  fade)  args+=(--transition-type fade --transition-duration 1) ;;
+  wave)  args+=(--transition-type wave --transition-angle $(( $(rnd 4) * 90 + 20 )) --transition-wave 28,14 --transition-duration 1.6) ;;
+  wipe)  args+=(--transition-type wipe --transition-angle $(rnd 360) --transition-duration 1.2) ;;
+  grow)  args+=(--transition-type grow --transition-pos "0.$(( $(rnd 7) + 2 )),0.$(( $(rnd 7) + 2 ))" --transition-duration 1.5) ;;
+  outer) args+=(--transition-type outer --transition-pos "0.$(( $(rnd 7) + 2 )),0.$(( $(rnd 7) + 2 ))" --transition-duration 1.4) ;;
+  any)   args+=(--transition-type any --transition-duration 1.5) ;;
+  *)     args+=(--transition-type "$anim" --transition-duration 1.4) ;;
+esac
+[[ -n "$resize"  ]] && args+=(--resize "$resize")
+[[ -n "$gravity" && "$resize" != no ]] && args+=(--crop-gravity "$gravity")
+[[ -n "$fill" ]] && { f="${fill#\#}"; ((${#f} == 6)) && f="${f}ff"; args+=(--fill-color "$f"); }
+[[ -n "$outputs" ]] && args+=(--outputs "$outputs")
+awww img "$img" "${args[@]}"
+# акцент — по картинке основного монитора: если ставили только на другие, цвета не трогаем
+if [[ -z "$outputs" || ",$outputs," == *,DP-3,* ]]; then
+  @HOME@/.local/bin/wall-accent "$img" >/dev/null 2>&1 &
+fi

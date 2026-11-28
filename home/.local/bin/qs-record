@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# Запись экрана для скриншотилки qs (wf-recorder).
+#   qs-record --region "X,Y WxH" [--sound]   — область в координатах раскладки
+#   qs-record --output DP-3 [--sound]        — весь монитор
+#   qs-record --stop                         — остановить текущую запись
+# Файлы — ~/Videos/recording_ГГГГ-ММ-ДД_ЧЧ.ММ.СС.mp4; бар показывает «REC» на время записи.
+set -u
+dir="$HOME/Videos"
+ipc() { qs -c lite ipc call region recording "$1" >/dev/null 2>&1 || true; }
+
+if [[ "${1:-}" == --stop ]] || pgrep -x wf-recorder >/dev/null; then
+  pkill -INT -x wf-recorder
+  exit 0
+fi
+
+geo="" out="" sound=0
+while (($#)); do
+  case "$1" in
+    --region) geo="$2"; shift ;;
+    --output) out="$2"; shift ;;
+    --sound)  sound=1 ;;
+  esac
+  shift
+done
+
+mkdir -p "$dir"
+f="$dir/recording_$(date '+%Y-%m-%d_%H.%M.%S').mp4"
+args=(-f "$f" -c libx264 -x yuv420p -p preset=veryfast -p crf=22)
+[[ -n "$geo" ]] && args+=(-g "$geo")
+[[ -n "$out" ]] && args+=(-o "$out")
+((sound)) && args+=(--audio="$(pactl get-default-sink).monitor")
+
+ipc true
+wf-recorder "${args[@]}" >/dev/null 2>&1
+ipc false
+
+if [[ -s "$f" ]]; then
+  act=$(notify-send -a "Запись экрана" -i video-x-generic -A open=Открыть -A folder=Папка \
+        "Запись сохранена" "$(basename "$f")")
+  case "$act" in
+    open)   xdg-open "$f" ;;
+    folder) xdg-open "$dir" ;;
+  esac
+else
+  rm -f "$f"
+  notify-send -a "Запись экрана" -i dialog-error "Запись не удалась" "wf-recorder завершился без файла"
+fi

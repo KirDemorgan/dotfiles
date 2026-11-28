@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Запуск Quickshell (конфиг ~/.config/quickshell/lite) под присмотром:
+#  - упал → поднимаем заново;
+#  - падает сразу после старта 5 раз подряд → сдаёмся и шлём уведомление.
+# Повторный вызов `qs-run` перезапускает оболочку вместе с присмотром.
+pidfile="$XDG_RUNTIME_DIR/qs-run.pid"
+
+if [[ "$1" != --loop ]]; then
+  [[ -f "$pidfile" ]] && kill "$(<"$pidfile")" 2>/dev/null && sleep 0.5
+  pkill -f '^qs -c lite$' && sleep 1
+  setsid -f "$0" --loop >/dev/null 2>&1
+  exit 0
+fi
+
+echo $$ > "$pidfile"
+pid=
+trap '[[ -n "$pid" ]] && kill "$pid" 2>/dev/null; rm -f "$pidfile"; exit 0' TERM INT
+
+# опрос курсора пишет безвредное предупреждение до 20 раз в секунду — не копим его в журнале
+export QT_LOGGING_RULES="quickshell.io.socket.warning=false"
+
+quick=0
+while :; do
+  t0=$SECONDS
+  qs -c lite >/dev/null 2>&1 &
+  pid=$!
+  wait "$pid"
+  if (( SECONDS - t0 < 10 )); then quick=$((quick + 1)); else quick=0; fi
+  if (( quick >= 5 )); then
+    timeout 3 notify-send -a quickshell -u critical "Quickshell падает при запуске" "Проверь: qs -c lite"
+    break
+  fi
+  sleep 1
+done
+rm -f "$pidfile"

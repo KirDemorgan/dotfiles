@@ -1,0 +1,12 @@
+# секреты
+*.token
+*.key
+.env
+# резервные копии и временное
+*.bak
+*.bak-*
+*~
+*.swp
+__pycache__/
+# создаётся автоматически из обоев
+home/.config/hypr/accent.lua

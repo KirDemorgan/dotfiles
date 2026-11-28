@@ -1,0 +1,292 @@
+#!/usr/bin/env python3
+"""mmsg-совместимая прослойка для Hyprland.
+
+В сессии mango вызывает настоящий /usr/bin/mmsg. В Hyprland (есть HYPRLAND_INSTANCE_SIGNATURE) отвечает
+теми же JSON, что и mmsg, собирая их из hyprctl, а `dispatch` переводит в команды Hyprland.
+Благодаря этому оболочка lite (бар, Alt+Tab, обзор, скриншоты, сведения об окне) работает в обеих сессиях без правок.
+
+  mmsg get all-monitors | all-clients | focusing-client | keyboardlayout | cursorpos | version
+  mmsg watch <то же>            — снимок при подключении и после каждого изменения
+  mmsg dispatch <команда[,арг…]> [client,<id>]
+«Теги» = рабочие столы монитора: DP-3 → 1–10, DP-1 → 11–20 (ASUS), HDMI-A-1 (мини) → 31–40, DP-2 → 21–30 (см. ~/.config/hypr/conf/ws.lua).
+"""
+import json
+import os
+import select
+import socket
+import subprocess
+import sys
+import time
+
+REAL = "/usr/bin/mmsg"
+SIG = os.environ.get("HYPRLAND_INSTANCE_SIGNATURE", "")
+BASE = {"DP-3": 0, "DP-1": 10, "DP-2": 20, "HDMI-A-1": 30}
+SYMBOL = {"master": "T", "monocle": "M", "dwindle": "DW", "scrolling": "S"}
+
+if not SIG:                                    # не Hyprland — настоящий mmsg
+    os.execv(REAL, [REAL] + sys.argv[1:])
+
+
+SOCK = "%s/hypr/%s/.socket.sock" % (os.environ.get("XDG_RUNTIME_DIR", "/run/user/%d" % os.getuid()), SIG)
+
+
+def request(cmd):
+    """Запрос в командный сокет Hyprland (то же, что делает hyprctl, но без запуска процесса)."""
+    s = socket.socket(socket.AF_UNIX)
+    s.settimeout(3)
+    try:
+        s.connect(SOCK)
+        s.sendall(cmd.encode())
+        out = b""
+        while True:
+            chunk = s.recv(65536)
+            if not chunk:
+                break
+            out += chunk
+        return out.decode(errors="replace")
+    except OSError:
+        return ""
+    finally:
+        s.close()
+
+
+def hctl(*args):
+    """Команды, которым нужен разбор аргументов (dispatch, reload…), — через hyprctl."""
+    return subprocess.run(["hyprctl", *args], capture_output=True, text=True, timeout=5).stdout
+
+
+def jctl(what):
+    try:
+        return json.loads(request("j/" + what))
+    except ValueError:
+        return None
+
+
+def dispatch_lua(expr):
+    subprocess.run(["hyprctl", "dispatch", expr], capture_output=True, text=True, timeout=5)
+
+
+def logical_size(m):
+    w, h, s = m["width"], m["height"], m.get("scale") or 1
+    if m.get("transform", 0) % 2 == 1:         # поворот на 90/270 меняет стороны
+        w, h = h, w
+    return round(w / s), round(h / s)
+
+
+def monitors():
+    mons = jctl("monitors") or []
+    wss = jctl("workspaces") or []
+    clients = jctl("clients") or []
+    out = []
+    for m in mons:
+        base = BASE.get(m["name"], 0)
+        w, h = logical_size(m)
+        active_id = (m.get("activeWorkspace") or {}).get("id", base + 1)
+        layout_of = {}
+        for ws in wss:
+            layout_of[ws["id"]] = SYMBOL.get(ws.get("tiledLayout", "master"), "T")
+        tags = []
+        for i in range(1, 11):
+            wid = base + i
+            count = sum(1 for c in clients if c["workspace"]["id"] == wid and c.get("mapped", True))
+            sym = layout_of.get(wid, "T")
+            if m["name"] == "DP-2" and sym == "T":
+                sym = "VT"                      # вертикальный: главное окно сверху
+            tags.append({"index": i, "is_active": wid == active_id, "is_urgent": False, "layout": sym, "client_count": count})
+        cur = tags[(active_id - base) - 1]["layout"] if 1 <= active_id - base <= 10 else "T"
+        out.append({
+            "name": m["name"], "active": bool(m.get("focused")), "is_hdr": False, "is_vrr": bool(m.get("vrr")),
+            "x": m["x"], "y": m["y"], "width": w, "height": h, "scale": m.get("scale", 1),
+            "layout_index": 0, "layout_symbol": cur, "tag_num": 10, "tags": tags,
+            "active_tags": [active_id - base] if 1 <= active_id - base <= 10 else [1],
+        })
+    return {"monitors": out}
+
+
+def convert(c, by_id, active):
+    """Окно Hyprland → объект клиента в формате mango."""
+    if True:
+        m = by_id.get(c.get("monitor"), {})
+        name = m.get("name", "")
+        base = BASE.get(name, 0)
+        ws = c["workspace"]
+        wid, wname = ws["id"], ws.get("name", "")
+        special = wid < 0 or wname.startswith("special:")
+        tag = wid - base
+        tags = [tag] if (not special and 1 <= tag <= 10) else []
+        minimized = special and "minimized" in wname
+        active_ws = (m.get("activeWorkspace") or {}).get("id")
+        visible = (wid == active_ws) if not special else (m.get("specialWorkspace", {}) or {}).get("id") == wid
+        return {
+            "id": int(c["address"], 16), "pid": c.get("pid", 0), "title": c.get("title", ""), "appid": c.get("class", ""),
+            "monitor": name, "tags": tags, "is_xwayland": bool(c.get("xwayland")),
+            "is_visible": bool(visible) and not c.get("hidden", False), "is_focused": c["address"] == active,
+            "is_fullscreen": c.get("fullscreen", 0) == 2, "is_maximized": c.get("fullscreen", 0) == 1,
+            "is_floating": bool(c.get("floating")), "is_global": bool(c.get("pinned")),
+            "is_minimized": minimized, "is_scratchpad": special and not minimized,
+            "is_overlay": False, "is_fakefullscreen": False, "is_group": bool(c.get("grouped")),
+            "x": c["at"][0], "y": c["at"][1], "width": c["size"][0], "height": c["size"][1],
+        }
+
+
+def clients():
+    by_id = {m["id"]: m for m in jctl("monitors") or []}
+    active = (jctl("activewindow") or {}).get("address", "")
+    return {"clients": [convert(c, by_id, active) for c in jctl("clients") or [] if c.get("mapped", True)]}
+
+
+def focusing():
+    a = jctl("activewindow")
+    if not a or not a.get("address"):
+        return {}
+    by_id = {m["id"]: m for m in jctl("monitors") or []}
+    return convert(a, by_id, a["address"])
+
+
+def keyboard():
+    for d in (jctl("devices") or {}).get("keyboards", []):
+        if d.get("main"):
+            return {"layout": d.get("active_keymap", "")}
+    return {"layout": ""}
+
+
+def cursor():
+    p = jctl("cursorpos") or {}
+    return {"x": p.get("x", 0), "y": p.get("y", 0)}
+
+
+def version():
+    return {"version": "hyprland-shim"}
+
+
+GETTERS = {"all-monitors": monitors, "all-clients": clients, "focusing-client": focusing,
+           "keyboardlayout": keyboard, "cursorpos": cursor, "version": version}
+
+
+def active_base():
+    for m in jctl("monitors") or []:
+        if m.get("focused"):
+            return BASE.get(m["name"], 0)
+    return 0
+
+
+def window_arg(args):
+    """'client,<id>' → селектор окна Hyprland (иначе — активное окно)."""
+    for a in args:
+        if a.startswith("client,"):
+            return 'window = "address:0x%x"' % int(a.split(",", 1)[1])
+    return ""
+
+
+def layout_set(name):
+    subprocess.run(["hyprctl", "eval", 'hl.config({ general = { layout = "%s" } })' % name], capture_output=True, text=True, timeout=5)
+    # смена раскладки не создаёт события в socket2 — шлём своё (custom>>layoutchanged), чтобы бар обновил значок сразу
+    dispatch_lua('hl.dsp.event("layoutchanged")')
+
+
+def dispatch(argv):
+    parts = argv[0].split(",") if argv else []
+    cmd, rest = (parts[0], parts[1:]) if parts else ("", [])
+    extra = argv[1:]
+    win = window_arg(extra + rest)
+    if cmd == "view":
+        wid = active_base() + int(rest[0])
+        dispatch_lua("hl.dsp.focus({ workspace = %d })" % wid)
+    elif cmd == "focusid":
+        dispatch_lua("hl.dsp.focus({ %s })" % window_arg(extra + rest))
+    elif cmd == "killclient":
+        dispatch_lua("hl.dsp.window.close({ %s })" % win)
+    elif cmd == "togglefloating":
+        dispatch_lua('hl.dsp.window.float({ %s action = "toggle" })' % (win + "," if win else ""))
+    elif cmd == "focusmon":
+        dispatch_lua('hl.dsp.focus({ monitor = "%s" })' % rest[0])
+    elif cmd == "reload_config":
+        hctl("reload")
+    elif cmd == "switch_keyboard_layout":
+        hctl("switchxkblayout", "all", "next")
+    elif cmd == "setlayout":
+        layout_set({"tile": "master", "monocle": "monocle", "grid": "dwindle"}.get(rest[0], "master"))
+    elif cmd in ("switch_layout", "circle_layout"):
+        cur = hctl("getoption", "general:layout").split()
+        order = ["master", "monocle", "dwindle"]
+        now = next((w for w in cur if w in order), "master")
+        layout_set(order[(order.index(now) + 1) % len(order)])
+    elif cmd == "quit":
+        dispatch_lua("hl.dsp.exit()")
+    elif cmd in ("sleep_monitor", "wakeup_monitor"):
+        dispatch_lua('hl.dsp.dpms({ action = "%s", monitor = "%s" })' % ("disable" if cmd == "sleep_monitor" else "enable", rest[0]))
+    else:
+        print('{"error":"unsupported in hyprland: %s"}' % cmd)
+        sys.exit(1)
+
+
+# какие события .socket2 важны для какого снимка (остальные не будят скрипт)
+EVENTS = {
+    "keyboardlayout": {"activelayout"},
+    "all-monitors": {"workspace", "workspacev2", "focusedmon", "focusedmonv2", "createworkspace", "createworkspacev2",
+                     "destroyworkspace", "destroyworkspacev2", "moveworkspace", "moveworkspacev2", "openwindow",
+                     "closewindow", "movewindow", "movewindowv2", "monitoradded", "monitoraddedv2", "monitorremoved",
+                     "monitorremovedv2", "configreloaded", "activespecial", "activespecialv2", "custom"},
+    "all-clients": {"openwindow", "closewindow", "movewindow", "movewindowv2", "activewindow", "activewindowv2",
+                    "fullscreen", "changefloatingmode", "windowtitle", "windowtitlev2", "pin", "minimized", "urgent",
+                    "workspace", "workspacev2", "focusedmon", "focusedmonv2", "moveworkspace", "moveworkspacev2",
+                    "monitoradded", "monitorremoved", "activespecial", "activespecialv2", "configreloaded"},
+    # подписчику нужен только факт смены фокуса (Alt+Tab строит очередь по id), заголовок и прочее — через одиночный get
+    "focusing-client": {"activewindow", "activewindowv2", "openwindow", "closewindow", "workspace", "workspacev2",
+                        "focusedmon", "focusedmonv2"},
+}
+
+
+def watch(kind):
+    getter = GETTERS[kind]
+    path = "%s/hypr/%s/.socket2.sock" % (os.environ.get("XDG_RUNTIME_DIR", "/run/user/%d" % os.getuid()), SIG)
+    last = None
+
+    def emit():
+        nonlocal last
+        s = json.dumps(getter(), ensure_ascii=False, separators=(",", ":"))
+        if s != last:
+            last = s
+            print(s, flush=True)
+
+    sock = socket.socket(socket.AF_UNIX)
+    sock.connect(path)
+    emit()
+    buf = b""
+    pending = False
+    while True:
+        r, _, _ = select.select([sock], [], [], 0.04 if pending else None)
+        if r:
+            data = sock.recv(65536)
+            if not data:
+                return
+            buf += data
+            if b"\n" in buf:
+                *lines, buf = buf.split(b"\n")
+                want = EVENTS.get(kind)
+                for ln in lines:
+                    ev = ln.split(b">>", 1)[0].decode(errors="replace")
+                    if want is None or ev in want:
+                        pending = True
+        elif pending:
+            pending = False
+            emit()
+
+
+def main():
+    a = sys.argv[1:]
+    if len(a) >= 2 and a[0] == "get" and a[1] in GETTERS:
+        print(json.dumps(GETTERS[a[1]](), ensure_ascii=False, separators=(",", ":")))
+    elif len(a) >= 2 and a[0] == "watch" and a[1] in GETTERS:
+        try:
+            watch(a[1])
+        except (BrokenPipeError, KeyboardInterrupt, OSError):
+            pass
+    elif len(a) >= 2 and a[0] == "dispatch":
+        dispatch(a[1:])
+    else:
+        print('{"error":"unknown command"}')
+        sys.exit(1)
+
+
+main()

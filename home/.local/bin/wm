@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# Общие действия для niri, mango и Hyprland — скрипты и бар вызывают это, а не IPC композитора.
+#   wm quit | dpms-off | dpms-on | overview | output-size | kill-focused | close-focused
+is_hypr() { [[ -n "$HYPRLAND_INSTANCE_SIGNATURE" ]]; }
+is_mango() { [[ -n "$MANGO_INSTANCE_SIGNATURE" ]] || [[ "$XDG_CURRENT_DESKTOP" == mango* ]]; }
+hd() { hyprctl dispatch "$1" >/dev/null; }
+
+case "$1" in
+  quit)
+    if is_hypr; then command -v hyprshutdown >/dev/null && hyprshutdown || hd 'hl.dsp.exit()'
+    elif is_mango; then mmsg dispatch quit; else niri msg action quit --skip-confirmation; fi ;;
+  dpms-off)
+    if is_hypr; then hd 'hl.dsp.dpms({ action = "disable" })'
+    elif is_mango; then
+      for m in $(mmsg get all-monitors | jq -r '.monitors[].name'); do mmsg dispatch sleep_monitor,"$m"; done
+    else niri msg action power-off-monitors; fi ;;
+  dpms-on)
+    if is_hypr; then hd 'hl.dsp.dpms({ action = "enable" })'
+    elif is_mango; then
+      for m in $(mmsg get all-monitors | jq -r '.monitors[].name'); do mmsg dispatch wakeup_monitor,"$m"; done
+    else niri msg action power-on-monitors; fi ;;
+  overview)
+    if is_hypr; then qs -c lite ipc call modal toggle overview
+    elif is_mango; then mmsg dispatch toggleoverview; else niri msg action toggle-overview; fi ;;
+  output-size)   # "ширина высота" активного монитора
+    if is_hypr; then
+      hyprctl -j monitors | jq -r '(map(select(.focused)) + .)[0] | (if .transform % 2 == 1 then [.height, .width] else [.width, .height] end) | "\(.[0]/1|floor) \(.[1]/1|floor)"'
+    elif is_mango; then
+      mmsg get all-monitors | jq -r '(.monitors | map(select(.active)) + .)[0] | "\(.width) \(.height)"'
+    else
+      niri msg -j focused-output | jq -r '.logical | "\(.width) \(.height)"'
+    fi ;;
+  close-focused)  # закрыть окно в фокусе (вежливо)
+    if is_hypr; then hd 'hl.dsp.window.close()'
+    elif is_mango; then mmsg dispatch killclient
+    else niri msg action close-window; fi ;;
+  kill-focused)  # SIGKILL процессу фокусного окна (для зависших)
+    if is_hypr; then pid=$(hyprctl -j activewindow | jq -r '.pid // empty')
+    elif is_mango; then pid=$(mmsg get focusing-client | jq -r '.pid // empty')
+    else pid=$(niri msg -j focused-window | jq -r '.pid // empty'); fi
+    [[ -n "$pid" && "$pid" != 0 ]] && kill -9 "$pid" ;;
+  *) echo "usage: wm quit|dpms-off|dpms-on|overview|output-size|kill-focused|close-focused" >&2; exit 2 ;;
+esac

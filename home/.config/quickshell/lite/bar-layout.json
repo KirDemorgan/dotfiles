@@ -1,0 +1,41 @@
+{
+  "primary": {
+    "left": [
+      "tags",
+      "+layout",
+      "title"
+    ],
+    "center": [
+      "launcher",
+      "+clock",
+      "+kbd",
+      "+bell",
+      "net",
+      "+stats"
+    ],
+    "right": [
+      "recording",
+      "pomodoro",
+      "media",
+      "weather",
+      "+periph",
+      "status",
+      "tray"
+    ]
+  },
+  "secondary": {
+    "left": [
+      "tags",
+      "title"
+    ],
+    "center": [
+      "layout",
+      "+weather",
+      "+clock",
+      "+media"
+    ],
+    "right": [
+      "stats"
+    ]
+  }
+}

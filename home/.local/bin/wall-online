@@ -1,0 +1,279 @@
+#!/usr/bin/python3 -I
+"""Онлайн-библиотека обоев для пикера qs: Wallhaven, Konachan, Yande.re, Danbooru.
+
+  wall-online search <провайдер> "<запрос>" <страница> <рейтинги> <сортировка> [минимум: 1920x1080]
+      [seed] — одинаковый порядок «случайных» между страницами (Wallhaven); [пропорции] — 16:9, 16:10, 21:9, 9:16 …
+      → строки JSON на stdout по мере готовности превью: {"item": {id, provider, thumb, url, w, h, rating}},
+        в конце {"done": N}; при ошибке {"error": "..."}.
+        рейтинги: буквы s (безопасно) q (сомнительно) e (откровенно); сортировка: random | new | top
+  wall-online get <провайдер> <id> <url>
+      → скачивает оригинал в ~/Pictures/wp/online/ и печатает путь
+
+Сеть: curl напрямую, при ошибке — через прокси mihomo (127.0.0.1:7890): часть сайтов с этой сети недоступна.
+Wallhaven NSFW требует API-ключ: ~/.config/quickshell/lite/wallhaven.key (chmod 600).
+"""
+import json
+import os
+import subprocess
+import sys
+from concurrent.futures import ThreadPoolExecutor
+from urllib.parse import quote
+
+HOME = os.path.expanduser("~")
+CACHE = os.path.join(os.environ.get("XDG_CACHE_HOME", HOME + "/.cache"), "qs-lite", "online")
+SAVE = HOME + "/Pictures/wp/online"
+PROXY = "http://127.0.0.1:7890"
+UA = "qs-lite-wallpapers/1.0"
+KEYFILE = HOME + "/.config/quickshell/lite/wallhaven.key"
+PER_PAGE = 48          # на страницу интерфейса; Wallhaven отдаёт по 24, поэтому берём две его страницы
+
+
+ROUTE = {}   # хост → "direct" | "proxy": запоминаем, что работает, чтобы не ждать таймаут на каждой картинке
+# с этой сети напрямую не открываются — не тратим секунды на попытку
+PROXY_FIRST = ("yande.re", "donmai.us", "gelbooru.com")
+
+
+def curl(url, out=None, headers=(), timeout=25):
+    """GET: напрямую или через прокси (что для хоста сработало в прошлый раз — первым)."""
+    host = url.split("/")[2] if "//" in url else url
+    known = ROUTE.get(host) or ("proxy" if host.endswith(PROXY_FIRST) else None)
+    order = ["proxy", "direct"] if known == "proxy" else ["direct", "proxy"]
+    for route in order:
+        cmd = ["curl", "-sfL", "--max-time", str(timeout), "--connect-timeout", "4", "-A", UA]
+        if route == "proxy":
+            cmd += ["-x", PROXY]
+        for h in headers:
+            cmd += ["-H", h]
+        cmd += ["-o", out or "-", url]
+        try:
+            r = subprocess.run(cmd, capture_output=True, timeout=timeout + 5)
+        except subprocess.TimeoutExpired:
+            continue
+        if r.returncode == 0:
+            ROUTE[host] = route
+            return True if out else r.stdout
+    return None
+
+
+def fail(msg):
+    print(json.dumps({"error": msg}, ensure_ascii=False))
+    sys.exit(0)
+
+
+def ratings_set(r):
+    return set(c for c in r if c in "sqe") or {"s"}
+
+
+def ext_ok(url):
+    return url.lower().split("?")[0].rsplit(".", 1)[-1] in ("jpg", "jpeg", "png", "webp")
+
+
+# ── провайдеры: каждый возвращает список {id, thumb_url, url, w, h, rating}
+def wallhaven(q, page, rt, sort, minres, seed="", ratio=""):
+    purity = "".join("1" if k in rt else "0" for k in "sqe")        # sfw / sketchy / nsfw
+    sorting = {"random": "random", "new": "date_added", "top": "toplist"}[sort]
+    headers = []
+    if os.path.exists(KEYFILE):
+        headers.append("X-API-Key: " + open(KEYFILE).read().strip())
+    elif "e" in rt:
+        # без ключа NSFW Wallhaven не отдаёт — не делаем вид, что ищем
+        rt = rt - {"e"} or {"s"}
+        purity = "".join("1" if k in rt else "0" for k in "sqe")
+    out, seen = [], set()
+    for sub in (page * 2 - 1, page * 2):                              # одна страница интерфейса = две страницы API
+        url = ("https://wallhaven.cc/api/v1/search?q=%s&categories=010&purity=%s&sorting=%s&page=%d&atleast=%s"
+               % (quote(q), purity, sorting, sub, minres))
+        if ratio:
+            url += "&ratios=" + ratio.replace(":", "x")
+        if sorting == "random" and seed:
+            url += "&seed=" + quote(seed)                              # одинаковый порядок между страницами — без повторов
+        raw = curl(url, headers=headers)
+        if raw is None:
+            if out:
+                break
+            fail("Wallhaven не отвечает")
+        data = json.loads(raw).get("data", [])
+        for d in data:
+            if d["id"] in seen or not ext_ok(d.get("path", "")):
+                continue
+            seen.add(d["id"])
+            # large у Wallhaven — всегда обрезка 16:9; для других пропорций берём original (300 px, но без искажений)
+            asp = (d.get("dimension_x", 16) or 16) / (d.get("dimension_y", 9) or 9)
+            thumb = d["thumbs"]["large"] if abs(asp - 16 / 9) / (16 / 9) < 0.06 else d["thumbs"].get("original", d["thumbs"]["large"])
+            out.append({"id": d["id"], "thumb_url": thumb, "url": d["path"],
+                        "w": d.get("dimension_x", 0), "h": d.get("dimension_y", 0),
+                        "rating": {"sfw": "s", "sketchy": "q", "nsfw": "e"}.get(d.get("purity"), "s")})
+        if len(data) < 24:
+            break
+    return out
+
+
+def rating_tag_moebooru(rt):
+    rt = frozenset(rt)
+    table = {frozenset("s"): "rating:safe", frozenset("sq"): "-rating:explicit", frozenset("sqe"): "",
+             frozenset("e"): "rating:explicit", frozenset("q"): "rating:questionable",
+             frozenset("qe"): "-rating:safe", frozenset("se"): "-rating:questionable"}
+    return table.get(rt, "rating:safe")
+
+
+def moebooru(base, q, page, rt, sort, minres, client_random=False, ratio=""):
+    tags = [t for t in q.split() if t]
+    rtag = rating_tag_moebooru(rt)
+    if rtag:
+        tags.append(rtag)
+    if ratio:
+        tags.append("ratio:" + ratio)
+    if sort == "random" and not client_random:
+        tags.append("order:random")
+    elif sort == "top":
+        tags.append("order:score")
+    if sort == "random" and client_random:
+        # yande.re отдаёт пустоту на order:random с тегами — берём случайную страницу сами
+        import random
+        page = random.randint(1, 12)
+    w, h = (int(x) for x in minres.split("x"))
+    tags.append("width:>=%d" % w)
+    tags.append("height:>=%d" % h)
+    url = "%s/post.json?limit=%d&page=%d&tags=%s" % (base, PER_PAGE, page, quote(" ".join(tags)))
+    raw = curl(url)
+    if raw is None:
+        fail("%s не отвечает" % base.split("//")[1])
+    posts = json.loads(raw)
+    if not posts and client_random and page > 1:       # слишком далёкая страница — первая
+        raw = curl(url.replace("page=%d" % page, "page=1"))
+        posts = json.loads(raw) if raw else []
+    out = []
+    for d in posts:
+        furl = d.get("file_url") or ""
+        if not furl or not ext_ok(furl):
+            continue
+        out.append({"id": str(d["id"]), "thumb_url": d.get("sample_url") or d.get("preview_url") or furl, "url": furl,
+                    "w": d.get("width", 0), "h": d.get("height", 0), "rating": d.get("rating", "s")})
+    return out
+
+
+def danbooru(q, page, rt, sort, minres, ratio=""):
+    # на бесплатном аккаунте — не больше двух тегов: рейтинг (один тег со списком) + один пользовательский
+    letters = {"s": "g,s", "q": "q", "e": "e"}
+    rating = ",".join(letters[k] for k in "sqe" if k in rt)
+    words = q.split()
+    if len(words) > 1:
+        fail("Danbooru: на бесплатном аккаунте можно только один тег")
+    # лимит бесплатного аккаунта — два тега: пропорции тегом только когда нет пользовательского запроса,
+    # иначе отсеиваем ниже на нашей стороне
+    server_ratio = bool(ratio) and not words
+    tags = " ".join(words + (["ratio:" + ratio] if server_ratio else []) + ["rating:" + rating])
+    url = "https://danbooru.donmai.us/posts.json?limit=%d&page=%d&tags=%s" % (PER_PAGE, page, quote(tags))
+    if sort == "random":
+        url += "&random=true"
+    raw = curl(url)
+    if raw is None:
+        fail("Danbooru не отвечает")
+    mw, mh = (int(x) for x in minres.split("x"))
+    out = []
+    for d in json.loads(raw):
+        furl = d.get("file_url") or ""
+        if not furl or not ext_ok(furl) or d.get("image_width", 0) < mw or d.get("image_height", 0) < mh:
+            continue
+        variants = {v.get("type"): v.get("url") for v in (d.get("media_asset") or {}).get("variants", [])}
+        thumb_url = variants.get("720x720") or variants.get("360x360") or d.get("preview_file_url") or furl
+        out.append({"id": str(d["id"]), "thumb_url": thumb_url,
+                    "url": furl, "w": d.get("image_width", 0), "h": d.get("image_height", 0),
+                    "rating": {"g": "s", "s": "s", "q": "q", "e": "e"}.get(d.get("rating"), "s")})
+    return out
+
+
+def search(provider, q, page, rt, sort, minres, seed="", ratio=""):
+    rt = ratings_set(rt)
+    ratio = ratio.replace("x", ":") if ratio else ""
+    if ratio:
+        rw, rh = (int(v) for v in ratio.split(":"))
+        if rw < rh:                      # вертикальные обои — минимум тоже вертикальный
+            a, b = minres.split("x")
+            minres = "%sx%s" % (b, a)
+    if provider == "wallhaven":
+        items = wallhaven(q, page, rt, sort, minres, seed, ratio)
+    elif provider == "konachan":
+        items = moebooru("https://konachan.net" if rt <= {"s"} else "https://konachan.com", q, page, rt, sort, minres, ratio=ratio)
+    elif provider == "yandere":
+        items = moebooru("https://yande.re", q, page, rt, sort, minres, client_random=True, ratio=ratio)
+    elif provider == "danbooru":
+        items = danbooru(q, page, rt, sort, minres, ratio)
+    else:
+        fail("неизвестный источник: " + provider)
+
+    # страховка: что бы ни вернул источник — оставляем только нужные пропорции (допуск 4%)
+    if ratio:
+        want = rw / rh
+        items = [i for i in items if i.get("w") and i.get("h") and abs(i["w"] / i["h"] - want) / want < 0.04]
+    os.makedirs(CACHE, exist_ok=True)
+    # кэш превью живёт неделю
+    cutoff = __import__("time").time() - 7 * 86400
+    for f in os.listdir(CACHE):
+        fp = os.path.join(CACHE, f)
+        try:
+            if os.path.getmtime(fp) < cutoff:
+                os.remove(fp)
+        except OSError:
+            pass
+
+    def thumb(it):
+        ext = it["thumb_url"].split("?")[0].rsplit(".", 1)[-1][:4] or "jpg"
+        path = "%s/%s-%s.%s" % (CACHE, provider, it["id"], ext)
+        if not os.path.exists(path) or os.path.getsize(path) == 0:
+            if not curl(it["thumb_url"], out=path, timeout=30):
+                return None
+        it["thumb"] = path
+        del it["thumb_url"]
+        it["provider"] = provider
+        return it
+
+    # каждая готовая картинка уходит сразу строкой JSON: интерфейс показывает их по мере поступления
+    count = 0
+    with ThreadPoolExecutor(max_workers=8) as ex:
+        for res in ex.map(thumb, items):
+            if res:
+                print(json.dumps({"item": res}, ensure_ascii=False), flush=True)
+                count += 1
+    print(json.dumps({"done": count}), flush=True)
+
+
+def get(provider, pid, url, preview=False):
+    """preview=True — оригинал в кэш (для просмотра), иначе в библиотеку ~/Pictures/wp/online."""
+    ext = url.split("?")[0].rsplit(".", 1)[-1].lower()
+    cached = "%s/full-%s-%s.%s" % (CACHE, provider, pid, ext)
+    if preview:
+        os.makedirs(CACHE, exist_ok=True)
+        path = cached
+    else:
+        os.makedirs(SAVE, exist_ok=True)
+        path = "%s/%s-%s.%s" % (SAVE, provider, pid, ext)
+        if os.path.exists(cached) and os.path.getsize(cached) > 0 and not os.path.exists(path):
+            import shutil
+            shutil.copyfile(cached, path)          # уже смотрели — не качаем второй раз
+    if not os.path.exists(path) or os.path.getsize(path) == 0:
+        tmp = path + ".part"
+        if not curl(url, out=tmp, timeout=120):
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
+            fail("не удалось скачать")
+        os.replace(tmp, path)
+    print(json.dumps({"path": path}))
+
+
+def main():
+    a = sys.argv[1:]
+    try:
+        if a and a[0] == "search" and len(a) >= 6:
+            search(a[1], a[2], max(1, int(a[3])), a[4], a[5], a[6] if len(a) > 6 else "1920x1080", a[7] if len(a) > 7 else "", a[8] if len(a) > 8 else "")
+        elif a and a[0] in ("get", "preview") and len(a) == 4:
+            get(a[1], a[2], a[3], preview=a[0] == "preview")
+        else:
+            print(__doc__)
+    except (ValueError, KeyError, json.JSONDecodeError) as e:
+        fail("ответ сервиса не разобрать: %s" % e)
+
+
+main()
