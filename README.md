@@ -34,6 +34,11 @@ gsettings set org.gnome.desktop.interface gtk-theme Adwaita-dark
 | Скрытые аудиовходы | `.config/wireplumber/...` (на другом компьютере этот файл не нужен) |
 | Город для погоды | `quickshell/lite/Weather.qml` |
 
+## Dolphin
+
+Стеклянная тема Kvantum включается только для Dolphin. После установки выполни
+`systemctl --user daemon-reload` и войди в сеанс заново.
+
 ## Обновление репозитория
 
 После изменений в системе:

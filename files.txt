@@ -23,3 +23,11 @@
 .bashrc
 .config/starship.toml
 .config/fastfetch/config.jsonc
+.config/environment.d/90-qt-theme.conf
+.config/Kvantum/DeskGlass
+.config/Kvantum/kvantum.kvconfig
+.config/dolphin-glass.qss
+.config/dolphinrc
+.config/systemd/user/plasma-dolphin.service.d/10-glass.conf
+.local/bin/dolphin
+.local/share/applications/org.kde.dolphin.desktop

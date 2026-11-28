@@ -14,3 +14,8 @@ iNiR вырос из illogical-impulse (end-4).
 Эти части и производный от них код распространяются на условиях GPL-3.0,
 текст лицензии: `LICENSES/GPL-3.0.txt`. Они изменены по сравнению с оригиналом.
 Отдельная лицензия на остальные файлы репозитория здесь не объявлена.
+
+## Тема Kvantum DeskGlass
+`home/.config/Kvantum/DeskGlass/` — изменённая копия темы KvGnomeDark (автор Tsu Jan) из проекта
+Kvantum: https://github.com/tsujan/Kvantum (GPL-3.0, текст лицензии: `LICENSES/GPL-3.0.txt`).
+29.11.2026 изменены цвета и прозрачность.

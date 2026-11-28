@@ -173,6 +173,21 @@ def kitty_sync(primary, accent):
         subprocess.run(["pkill", "-USR1", "-x", "kitty"], capture_output=True)
 
 
+def kvantum_sync(primary, accent):
+    """Цвет выделения и ссылок в стеклянной теме Dolphin — под обои."""
+    path = os.path.expanduser("~/.config/Kvantum/DeskGlass/DeskGlass.kvconfig")
+    try:
+        old = open(path).read()
+    except OSError:
+        return
+    # выделение затемняется, чтобы белый текст на нём читался
+    r, g, b = (int(int(accent.lstrip("#")[i:i + 2], 16) * 0.75) for i in (0, 2, 4))
+    new = re.sub(r"(?m)^highlight\.color=.*$", "highlight.color=#%02x%02x%02x" % (r, g, b), old)
+    new = re.sub(r"(?m)^link\.color=.*$", "link.color=" + primary, new)
+    if new != old:
+        write_atomic(path, new)
+
+
 def write_atomic(path, text):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     tmp = path + ".tmp"
@@ -210,6 +225,7 @@ def main():
             if os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):
                 subprocess.run(["hyprctl", "reload"], capture_output=True, timeout=5)
     kitty_sync(data["primary"], data["accent"])
+    kvantum_sync(data["primary"], data["accent"])
     greeter_sync(path, data)
     fastfetch_conf(data["primary"], data["accent"])
     print(data["primary"], data["accent"])

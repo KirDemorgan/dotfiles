@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# Стеклянная тема (Kvantum) и оформление левой панели только для Dolphin
+export QT_STYLE_OVERRIDE=kvantum
+style="$HOME/.config/dolphin-glass.qss"
+[[ -r "$style" ]] && exec /usr/bin/dolphin -stylesheet "$style" "$@"
+exec /usr/bin/dolphin "$@"

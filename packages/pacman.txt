@@ -33,3 +33,5 @@ breeze-icons
 starship
 fastfetch
 noto-fonts-emoji
+kvantum
+papirus-icon-theme
