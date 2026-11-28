@@ -155,6 +155,24 @@ def greeter_sync(path, data):
         pass
 
 
+def kitty_sync(primary, accent):
+    """Цвета kitty под обои: пишет accent.conf и просит открытые окна перечитать настройки."""
+    d = os.path.expanduser("~/.config/kitty")
+    if not os.path.isdir(d):
+        return
+    second = shift_hue(primary, 38)
+    text = "\n".join(["# сгенерировано wall-accent", f"color4 {primary}", f"color5 {second}", f"cursor {primary}",
+                      f"active_tab_background {primary}", f"url_color {primary}", ""])
+    path = d + "/accent.conf"
+    try:
+        old = open(path).read()
+    except OSError:
+        old = ""
+    if text != old:
+        write_atomic(path, text)
+        subprocess.run(["pkill", "-USR1", "-x", "kitty"], capture_output=True)
+
+
 def write_atomic(path, text):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     tmp = path + ".tmp"
@@ -191,6 +209,7 @@ def main():
             write_atomic(HYPR, hconf)
             if os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):
                 subprocess.run(["hyprctl", "reload"], capture_output=True, timeout=5)
+    kitty_sync(data["primary"], data["accent"])
     greeter_sync(path, data)
     fastfetch_conf(data["primary"], data["accent"])
     print(data["primary"], data["accent"])

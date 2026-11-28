@@ -30,3 +30,6 @@ dolphin
 ttf-jetbrains-mono-nerd
 ttf-opensans
 breeze-icons
+starship
+fastfetch
+noto-fonts-emoji

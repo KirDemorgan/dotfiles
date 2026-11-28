@@ -28,6 +28,7 @@ hl.env("__GLX_VENDOR_LIBRARY_NAME", "nvidia")
 ---------------- АВТОЗАПУСК ----------------
 -- блокировки, гашения экранов и сна по простою здесь нет намеренно
 hl.on("hyprland.start", function()
+    hl.exec_cmd("throne")
     hl.exec_cmd("awww-daemon")
     hl.exec_cmd("sh -c 'sleep 1.5; awww restore'")
     hl.exec_cmd(bin .. "qs-run")
@@ -126,6 +127,7 @@ local function wsid(i)
 end
 
 ---------------- ОКНА ----------------
+hl.window_rule({ name = "throne-left", match = { class = "^Throne$" }, monitor = "DP-1", workspace = "11" })
 hl.window_rule({ name = "suppress-maximize-events", match = { class = ".*" }, suppress_event = "maximize" })
 hl.window_rule({
     name = "fix-xwayland-drags",
@@ -202,7 +204,7 @@ for i = 1, 10 do
     hl.bind("SUPER + " .. key, function() hl.dispatch(hl.dsp.focus({ workspace = wsid(i) })) end)
     hl.bind("SUPER + SHIFT + " .. key, function() hl.dispatch(hl.dsp.window.move({ workspace = wsid(i) })) end)
 end
--- боковые кнопки мыши: задняя (275) — предыдущий стол, передняя (276) — следующий; в пределах 1…10
+-- боковые кнопки мыши: задняя (275) — следующий стол, передняя (276) — предыдущий; в пределах 1…10
 function STEP_WORKSPACE(delta)
     local m = hl.get_active_monitor()
     local ws = hl.get_active_workspace()
@@ -211,8 +213,8 @@ function STEP_WORKSPACE(delta)
     local n = math.max(1, math.min(10, ws.id - base + delta))
     if base + n ~= ws.id then hl.dispatch(hl.dsp.focus({ workspace = base + n })) end
 end
-hl.bind("mouse:275", function() STEP_WORKSPACE(-1) end)
-hl.bind("mouse:276", function() STEP_WORKSPACE(1) end)
+hl.bind("mouse:275", function() STEP_WORKSPACE(1) end)
+hl.bind("mouse:276", function() STEP_WORKSPACE(-1) end)
 
 hl.bind("SUPER + SHIFT + mouse_down", hl.dsp.focus({ workspace = "m+1" }))
 hl.bind("SUPER + SHIFT + mouse_up",   hl.dsp.focus({ workspace = "m-1" }))

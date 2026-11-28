@@ -1,0 +1,49 @@
+// fastfetch — in tune with the shell: accent from the wallpaper (lines tagged «акцент» are rewritten by wall-accent),
+// three groups separated by blank lines, no boxes.
+{
+  "$schema": "https://github.com/fastfetch-cli/fastfetch/raw/dev/doc/json_schema.json",
+  "logo": {
+    "type": "builtin",
+    "source": "arch_small",
+    "color": { "1": "38;2;168;195;230", "2": "38;2;48;110;192" },   // акцент
+    "padding": { "top": 1, "left": 2, "right": 4 }
+  },
+  "display": {
+    "separator": "  ",
+    "color": {
+      "keys": "38;2;168;195;230",                                    // акцент
+      "title": "38;2;168;195;230",                                   // акцент
+      "separator": "90",
+      "output": "97"
+    },
+    "key": { "width": 14 },
+    "percent": { "type": ["num", "num-color"], "color": { "green": "32", "yellow": "33", "red": "31" } },
+    "size": { "binaryPrefix": "jedec", "ndigits": 1 },
+    "freq": { "ndigits": 1 }
+  },
+  "modules": [
+    { "type": "title", "format": "{user-name-colored}{#90}@{#}{host-name-colored}" },
+    { "type": "custom", "format": "{#90}─────────────────────────────────────────" },
+
+    { "type": "os",       "key": "\uf303  os",   "format": "{pretty-name} · {arch}" },
+    { "type": "kernel",   "key": "\uf013  kernel",      "format": "{release}" },
+    { "type": "packages", "key": "\uf187  packages",    "format": "{pacman} pacman{?flatpak-all} · {flatpak-all} flatpak{?}" },
+    { "type": "uptime",   "key": "\uf017  uptime", "format": "{?days}{days}d {?}{hours}h {minutes}m" },
+    "break",
+
+    { "type": "wm",       "key": "\uf2d2  wm", "format": "{pretty-name} {version}" },
+    { "type": "custom",   "key": "\uf0c2  desktop",  "format": "quickshell · lite" },
+    { "type": "shell",    "key": "\uf120  shell",     "format": "{pretty-name} {version}" },
+    { "type": "terminal", "key": "\uf489  terminal",  "format": "{pretty-name} {version}" },
+    "break",
+
+    { "type": "cpu",      "key": "\uf2db  cpu", "format": "{name} · {cores-physical}/{cores-logical} @ {freq-max}" },
+    { "type": "gpu",      "key": "\uf26c  gpu",     "format": "{name}", "hideType": "integrated" },
+    { "type": "memory",   "key": "\uefc5  memory",    "format": "{used} / {total}  {percentage}" },
+    { "type": "disk",     "key": "\uf0a0  disk",      "format": "{size-used} / {size-total}  {size-percentage}", "folders": "/" },
+    { "type": "display",  "key": "\uf108  display",     "format": "{width}×{height} @ {refresh-rate} Hz", "compactType": "none" },
+    "break",
+
+    { "type": "colors", "symbol": "circle", "paddingLeft": 0 }
+  ]
+}

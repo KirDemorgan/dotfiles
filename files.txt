@@ -20,3 +20,6 @@
 .local/bin/wallpick
 .local/bin/wall-upscale
 .local/bin/wm
+.bashrc
+.config/starship.toml
+.config/fastfetch/config.jsonc

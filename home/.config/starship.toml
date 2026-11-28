@@ -1,0 +1,36 @@
+# Короткая строка: папка, ветка Git, на второй строке ❯. Цвета берутся из палитры терминала (под обои)
+add_newline = true
+format = "$username$hostname$directory$git_branch$git_status$cmd_duration$line_break$character"
+
+[username]
+format = "[$user]($style) "
+show_always = false
+
+[hostname]
+ssh_only = true
+format = "[@$hostname]($style) "
+
+[directory]
+format = "[$path]($style)[$read_only]($read_only_style) "
+style = "bold blue"
+read_only = " (только чтение)"
+truncation_length = 4
+truncate_to_repo = false
+
+[git_branch]
+symbol = ""
+format = "[$branch]($style) "
+style = "bright-black"
+
+[git_status]
+format = "([$all_status$ahead_behind]($style) )"
+style = "yellow"
+
+[cmd_duration]
+min_time = 3000
+format = "[$duration]($style) "
+style = "bright-black"
+
+[character]
+success_symbol = "[❯](bold purple)"
+error_symbol = "[❯](bold red)"
