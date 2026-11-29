@@ -11,6 +11,11 @@ Singleton {
     property int temp: 0
     property real memUsed: 0               // ГиБ
     property real memTotal: 0
+    property real memFree: 0
+    property real swapUsed: 0
+    property real swapTotal: 0
+    readonly property int historyLength: 24    // 24 замера по 5 с = 2 минуты
+    property var memHistory: []
     property string tempFile: ""
     property var last: null
 
@@ -50,6 +55,10 @@ Singleton {
                 root.mem = Math.round(100 * (1 - avail / tot))
                 root.memUsed = (tot - avail) / 1048576
                 root.memTotal = tot / 1048576
+                root.memFree = kb("MemFree") / 1048576
+                root.swapTotal = kb("SwapTotal") / 1048576
+                root.swapUsed = (kb("SwapTotal") - kb("SwapFree")) / 1048576
+                root.memHistory = root.memHistory.concat([root.mem]).slice(-root.historyLength)
             }
         }
     }

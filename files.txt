@@ -35,3 +35,4 @@
 .config/sddm-liquid
 .local/bin/laptop-mode
 .config/chrome-flags.conf
+.local/bin/mem-top

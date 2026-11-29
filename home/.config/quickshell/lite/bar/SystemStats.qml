@@ -54,6 +54,7 @@ Item {
         Group { icon: ""; load: root.cpuLoad; temp: root.cpuTemp; warm: 75; hot: 88 }
         Group { visible: root.cc; icon: "\u{f08ae}"; load: Math.round(Cooling.gpuLoad); temp: Math.round(Cooling.gpuTemp); warm: 72; hot: 83 }
         Row {
+            id: memory
             spacing: 6
             anchors.verticalCenter: parent.verticalCenter
             Text {
@@ -78,6 +79,19 @@ Item {
         onClicked: {
             const p = mapToItem(null, width / 2, 0)
             Modal.toggleAt("system", p.x + 10, QsWindow.window?.screen ?? null)
+        }
+    }
+
+    // память открывает своё окно; эта область объявлена после общей, поэтому лежит поверх неё
+    MouseArea {
+        x: row.x + memory.x - 6
+        y: -8
+        width: memory.width + 14
+        height: root.height + 16
+        cursorShape: Qt.PointingHandCursor
+        onClicked: {
+            const p = mapToItem(null, width / 2, 0)
+            Modal.toggleAt("memory", p.x + 10, QsWindow.window?.screen ?? null)
         }
     }
 }

@@ -1,0 +1,53 @@
+#!/usr/bin/env python3
+"""Память по программам в JSON: [{"name", "kb", "count"}], по убыванию.
+
+Берётся PSS: общая память делится между процессами, поэтому многопроцессные программы не завышаются.
+Чужие процессы (root) без прав не читаются и в список не попадают.
+"""
+import json
+import os
+import sys
+
+NAMES = {
+    "chrome": "Google Chrome",
+    "claude-desktop": "Claude Desktop",
+    "claude": "Claude Code",
+    "qs": "Оболочка рабочего стола",
+    "firefox": "Firefox",
+    "Isolated Web Co": "Firefox",
+    "Web Content": "Firefox",
+}
+
+
+def read(path):
+    with open(path, encoding="utf-8", errors="replace") as handle:
+        return handle.read()
+
+
+def pss_kb(pid):
+    for line in read(f"/proc/{pid}/smaps_rollup").splitlines():
+        if line.startswith("Pss:"):
+            return int(line.split()[1])
+    return 0
+
+
+def main():
+    limit = int(sys.argv[1]) if len(sys.argv) > 1 else 8
+    apps = {}
+    for pid in filter(str.isdigit, os.listdir("/proc")):
+        try:
+            size = pss_kb(pid)
+            command = read(f"/proc/{pid}/comm").strip()
+        except OSError:
+            continue
+        if not size:
+            continue
+        entry = apps.setdefault(NAMES.get(command, command), [0, 0])
+        entry[0] += size
+        entry[1] += 1
+    top = sorted(apps.items(), key=lambda item: -item[1][0])[:limit]
+    print(json.dumps([{"name": name, "kb": kb, "count": count} for name, (kb, count) in top], ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    main()

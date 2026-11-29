@@ -182,6 +182,7 @@ ShellRoot {
                 return openPop("player", "media")
             case "stats":
             case "system": return openPop("system", "stats")
+            case "memory": return openPop("memory", "stats")
             case "net":
             case "network":
                 if (b === "right" || b === "refresh") { Net.refresh(); return "ok: статус сети обновлён" }
@@ -578,6 +579,7 @@ ShellRoot {
     LazyLoader { active: Modal.active === "weather"; source: "modals/WeatherPopup.qml" }
     LazyLoader { active: Modal.active === "clipboard"; source: "modals/ClipboardPicker.qml" }
     LazyLoader { active: Modal.active === "system"; source: "modals/SystemPopup.qml" }
+    LazyLoader { active: Modal.active === "memory"; source: "modals/MemoryPopup.qml" }
     LazyLoader { active: Modal.active === "player"; source: "modals/PlayerPopup.qml" }
     LazyLoader { active: Modal.active === "overview"; source: "modals/Overview.qml" }
     LazyLoader { active: Modal.active === "emoji"; source: "modals/EmojiPicker.qml" }
