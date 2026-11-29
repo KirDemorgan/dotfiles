@@ -1,0 +1,9 @@
+[SddmGreeterTheme]
+Name=Liquid
+Description=Стеклянный экран входа в стиле оболочки
+Type=sddm-theme
+MainScript=Main.qml
+ConfigFile=theme.conf
+Theme-Id=liquid
+Theme-API=2.0
+QtVersion=6

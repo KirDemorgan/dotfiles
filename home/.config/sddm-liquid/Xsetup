@@ -1,0 +1,27 @@
+#!/bin/sh
+# Расстановка мониторов для экрана входа (Xorg). Мониторы узнаются по режимам, а не по именам разъёмов:
+# 2560x1440 — центр; 1920x1080 с 165 Гц — правый вертикальный; оставшийся — левый.
+# Скрипт не должен мешать входу, поэтому при любой неоднозначности ничего не меняет.
+
+setxkbmap -layout us,ru -option grp:caps_toggle 2>/dev/null || true
+
+found=$(xrandr --query 2>/dev/null | awk '
+    /^[^ ]/ { name = ($2 == "connected") ? $1 : ""; if (name != "") list[++n] = name; next }
+    name != "" && $1 == "2560x1440" { big[name] = 1 }
+    name != "" && $1 == "1920x1080" && /165\./ { fast[name] = 1 }
+    END {
+        for (i = 1; i <= n; i++) {
+            o = list[i]
+            if (o in big) { center = o; c++ }
+            else if (o in fast) { right = o; r++ }
+            else { left = o; l++ }
+        }
+        if (n == 3 && c == 1 && r == 1 && l == 1) print left, center, right
+    }')
+
+[ -n "$found" ] || exit 0
+set -- $found
+xrandr --output "$1" --auto --pos 0x420 \
+       --output "$2" --auto --primary --pos 1920x240 \
+       --output "$3" --auto --rotate left --pos 4480x0 || true
+exit 0

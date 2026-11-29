@@ -40,6 +40,19 @@ gsettings set org.gnome.desktop.interface gtk-theme Adwaita-dark
 Стеклянная тема Kvantum включается только для Dolphin. После установки выполни
 `systemctl --user daemon-reload` и войди в сеанс заново.
 
+## Экран входа
+
+Тема SDDM в `.config/sddm-liquid/`. Фон собирается из нынешних обоев (нужен `jq`), картинка в репозиторий не входит.
+Расстановка в `Xsetup` рассчитана на три монитора автора, под своё железо её нужно изменить или оставить пустой.
+
+```bash
+~/.config/sddm-liquid/build.sh ~/.cache/sddm-liquid/liquid
+sudo ~/.config/sddm-liquid/install.sh ~/.cache/sddm-liquid/liquid
+```
+
+Изменения видны после перезагрузки. После смены обоев повтори обе команды.
+Откат из текстовой консоли (`Ctrl+Alt+F3`): `sudo rm /etc/sddm.conf.d/10-liquid.conf`, затем перезагрузка.
+
 ## Обновление репозитория
 
 После изменений в системе:
