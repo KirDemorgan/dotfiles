@@ -30,6 +30,8 @@ hl.env("__GLX_VENDOR_LIBRARY_NAME", "nvidia")
 hl.on("hyprland.start", function()
     hl.exec_cmd(bin .. "fix-dp1")
     hl.exec_cmd("throne")
+    hl.exec_cmd("Telegram")
+    hl.exec_cmd("discord")
     hl.exec_cmd("awww-daemon")
     hl.exec_cmd("sh -c 'sleep 1.5; awww restore'")
     hl.exec_cmd(bin .. "qs-run")
@@ -149,9 +151,47 @@ local function nextFreeWorkspace(base, current)
     end
 end
 
+---------------- ПРОГРАММЫ С ПОСТОЯННЫМ МЕСТОМ ----------------
+-- класс окна -> стол по умолчанию; перенесёшь окно, и новый стол запомнится
+PLACE_APPS = { ["discord"] = 21, ["org.telegram.desktop"] = 21 }
+
+local placesFile = home .. "/.local/state/hypr-places"
+local places = {}
+local saved = io.open(placesFile, "r")
+if saved then
+    for line in saved:lines() do
+        local class, id = line:match("^(%S+) (%d+)$")
+        if class then places[class] = tonumber(id) end
+    end
+    saved:close()
+end
+
+local function rememberPlace(w, ws)
+    if not w or w.floating or not PLACE_APPS[w.class] then return end
+    ws = ws or w.workspace
+    if not ws or ws.special or not ws.id or ws.id < 1 or places[w.class] == ws.id then return end
+    places[w.class] = ws.id
+    local file = io.open(placesFile, "w")
+    if not file then return end
+    for class, id in pairs(places) do file:write(class, " ", id, "\n") end
+    file:close()
+end
+
+hl.on("window.move_to_workspace", rememberPlace)
+hl.on("window.close", function(w) rememberPlace(w) end)
+
 hl.on("window.open", function(w)
     local ws = w and w.workspace
     if not ws or ws.special or w.floating or w.pinned or keepPlace[w.class] then return end
+    if PLACE_APPS[w.class] then
+        local place = places[w.class] or PLACE_APPS[w.class]
+        if place ~= ws.id then
+            hl.dispatch(hl.dsp.window.move({ workspace = place, follow = false, window = "address:" .. w.address }))
+        else
+            rememberPlace(w)
+        end
+        return
+    end
     local base = ws.monitor and wsBase[ws.monitor.name]
     if not base or tiledNeighbours(w) == 0 then return end
     local target = nextFreeWorkspace(base, ws.id)
