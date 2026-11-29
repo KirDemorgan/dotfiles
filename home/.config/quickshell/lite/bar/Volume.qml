@@ -23,7 +23,7 @@ Item {
         Text {
             text: root.muted ? "" : root.volume > 0.5 ? "" : root.volume > 0 ? "" : ""
             color: root.muted ? Theme.faint : Theme.text
-            font { family: Theme.iconFont; pixelSize: 16 }
+            font { family: Theme.barIconFont; pixelSize: Theme.barIconSize }
             anchors.verticalCenter: parent.verticalCenter
         }
         Text {

@@ -36,7 +36,7 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             text: root.icons[root.mon?.layout] ?? "\u{f0570}"
             color: root.stacked ? Theme.primary : mouse.containsMouse ? Theme.text : Theme.muted
-            font { family: Theme.iconFont; pixelSize: 15 }
+            font { family: Theme.barIconFont; pixelSize: Theme.barIconSize }
             Behavior on color { ColorAnimation { duration: Theme.dFast } }
         }
         // в монокле: «2» — окон на теге, видно одно

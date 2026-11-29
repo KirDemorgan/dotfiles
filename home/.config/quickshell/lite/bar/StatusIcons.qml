@@ -5,8 +5,7 @@ import Quickshell.Services.Pipewire
 import qs
 
 // Значки состояния, как в строке меню macOS: одноцветные; цвет — только у настоящей проблемы
-// (нет сети, микрофон выключен). Кто пишет микрофон / экран — маленькая точка слева
-// (оранжевая — микрофон, фиолетовая — экран). Наведение — подсказка, что это и чьё.
+// (нет сети). Микрофон, экран и камера — цветные капсулы слева. Наведение — подсказка, что это и чьё.
 // Клик по острову — пункт управления (обрабатывает Bar).
 Row {
     id: root
@@ -27,35 +26,56 @@ Row {
         id: g
         property string tipText
         color: Qt.rgba(1, 1, 1, 0.86)
-        font { family: Theme.iconFont; pixelSize: 15 }
+        font { family: Theme.barIconFont; pixelSize: Theme.barIconSize }
         anchors.verticalCenter: parent?.verticalCenter
         HoverHandler { onHoveredChanged: tip.request(hovered ? g : null, g.tipText) }
     }
 
-    // точки приватности: оранжевая — микрофон, фиолетовая — экран, зелёная — камера; клик — список
+    component Chip: Rectangle {
+        property string icon
+        property color ink: "#2b1700"
+        width: 34
+        height: 24
+        radius: 12
+        Text {
+            anchors.centerIn: parent
+            text: parent.icon
+            color: parent.ink
+            font { family: Theme.barIconFont; pixelSize: 16 }
+        }
+    }
+
+    // капсулы приватности: оранжевая — микрофон используется, красная — выключен в системе,
+    // фиолетовая — захват экрана, зелёная — камера; клик — список программ
     Item {
         id: privacy
-        visible: Privacy.count > 0
+        visible: Privacy.count > 0 || root.micMuted
         anchors.verticalCenter: parent.verticalCenter
-        width: dots.implicitWidth
-        height: 16
+        width: chips.implicitWidth
+        height: 24
         Row {
-            id: dots
-            anchors.verticalCenter: parent.verticalCenter
+            id: chips
             spacing: 4
-            Rectangle { visible: Privacy.mic.length > 0; width: 7; height: 7; radius: 3.5; color: "#ff9f0a" }
-            Rectangle { visible: Privacy.screen.length > 0; width: 7; height: 7; radius: 3.5; color: "#bf5af2" }
-            Rectangle { visible: Privacy.camera.length > 0; width: 7; height: 7; radius: 3.5; color: "#30d158" }
+            Chip {
+                visible: Privacy.mic.length > 0 || root.micMuted
+                color: root.micMuted ? "#ff5f57" : "#ff9f0a"
+                ink: root.micMuted ? "#2d0503" : "#2b1700"
+                icon: root.micMuted ? "\u{f036d}" : "\u{f036c}"
+            }
+            Chip { visible: Privacy.screen.length > 0; color: "#bf5af2"; ink: "#1f0730"; icon: "\u{f0379}" }
+            Chip { visible: Privacy.camera.length > 0; color: "#30d158"; ink: "#04240c"; icon: "\u{f0567}" }
         }
         HoverHandler {
             id: privHover
             onHoveredChanged: tip.request(hovered ? privacy : null,
-                [Privacy.mic.length ? "Микрофон: " + Privacy.mic.map(u => u.name).join(", ") : "",
+                [root.micMuted ? "Микрофон выключен в системе" : "",
+                 Privacy.mic.length ? "Микрофон: " + Privacy.mic.map(u => u.name).join(", ") : "",
                  Privacy.screen.length ? "Экран: " + Privacy.screen.map(u => u.name).join(", ") : "",
                  Privacy.camera.length ? "Камера: " + Privacy.camera.map(u => u.name).join(", ") : ""].filter(s => s).join("\n"))
         }
         MouseArea {
-            anchors { fill: parent; margins: -6 }
+            anchors { fill: parent; margins: -4 }
+            enabled: Privacy.count > 0
             cursorShape: Qt.PointingHandCursor
             onClicked: {
                 const p = privacy.mapToItem(null, privacy.width / 2, 0)
@@ -76,19 +96,13 @@ Row {
     }
     Glyph {
         visible: Net.vpns.length > 0
-        text: ""
+        text: "\u{f099d}"
         tipText: "VPN: " + Net.vpns.map(v => v.name).join(", ")
     }
     Glyph {
         visible: root.btDevices.length > 0
         text: ""
         tipText: "Bluetooth: " + root.btDevices.map(d => d.name + (d.batteryAvailable ? " · " + Math.round(d.battery * 100) + "%" : "")).join("\n")
-    }
-    Glyph {
-        visible: root.micMuted
-        text: ""
-        color: Theme.danger
-        tipText: "Микрофон выключен"
     }
     Volume {
         id: vol

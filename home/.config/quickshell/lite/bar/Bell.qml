@@ -17,7 +17,7 @@ Item {
             // игра открыта — геймпад: всплывашки выключены
             text: Notifs.gaming ? "\u{f0eb5}" : Session.dnd ? "" : ""
             color: Notifs.gaming ? Theme.primary : Session.dnd ? Theme.faint : Notifs.count > 0 ? Theme.primary : Theme.muted
-            font { family: Theme.iconFont; pixelSize: 15 }
+            font { family: Theme.barIconFont; pixelSize: Theme.barIconSize }
             anchors.verticalCenter: parent.verticalCenter
         }
         Text {

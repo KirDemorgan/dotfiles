@@ -48,7 +48,7 @@ Item {
                         anchors.verticalCenter: parent.verticalCenter
                         text: root.icon(it.modelData)
                         color: Theme.muted
-                        font { family: Theme.iconFont; pixelSize: 13 }
+                        font { family: Theme.barIconFont; pixelSize: Theme.barIconSize }
                     }
                     Text {
                         anchors.verticalCenter: parent.verticalCenter

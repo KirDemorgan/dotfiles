@@ -17,7 +17,7 @@ Item {
             text: Weather.icon
             renderType: Text.NativeRendering
             color: Weather.iconColor
-            font { family: Theme.iconFont; pixelSize: 16 }
+            font { family: Theme.barIconFont; pixelSize: Theme.barIconSize }
             anchors.verticalCenter: parent.verticalCenter
         }
         Text {

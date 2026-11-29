@@ -30,7 +30,7 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             text: group.icon
             color: Theme.muted
-            font { family: Theme.iconFont; pixelSize: 13 }
+            font { family: Theme.barIconFont; pixelSize: Theme.barIconSize }
         }
         Text {
             anchors.verticalCenter: parent.verticalCenter
@@ -60,7 +60,7 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 text: ""
                 color: Theme.muted
-                font { family: Theme.iconFont; pixelSize: 13 }
+                font { family: Theme.barIconFont; pixelSize: Theme.barIconSize }
             }
             Text {
                 anchors.verticalCenter: parent.verticalCenter

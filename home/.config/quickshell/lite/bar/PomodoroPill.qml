@@ -16,7 +16,7 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             text: "\u{f051b}"
             color: Theme.primary
-            font { family: Theme.iconFont; pixelSize: 14 }
+            font { family: Theme.barIconFont; pixelSize: Theme.barIconSize }
         }
         Text {
             anchors.verticalCenter: parent.verticalCenter

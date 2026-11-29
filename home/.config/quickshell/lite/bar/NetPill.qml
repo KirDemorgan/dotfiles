@@ -15,7 +15,7 @@ Item {
         anchors.centerIn: parent
         text: Net.wired ? "\u{f0200}" : Net.wifi ? "\uf1eb" : "\uf127"
         color: root.online ? Theme.text : Theme.danger
-        font { family: Theme.iconFont; pixelSize: 15 }
+        font { family: Theme.barIconFont; pixelSize: Theme.barIconSize }
     }
     Tip { id: tip }
     MouseArea {

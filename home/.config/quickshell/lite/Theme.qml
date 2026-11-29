@@ -54,6 +54,9 @@ Singleton {
     readonly property string font: "Open Sans"
     readonly property string iconFont: "JetBrainsMono Nerd Font Mono"
     readonly property int fontSize: 14
+    // значки бара: в варианте Propo они не сжаты до ширины одной буквы
+    readonly property string barIconFont: "JetBrainsMono Nerd Font Propo"
+    readonly property int barIconSize: 18
     // движение: три длительности и один характер (замедление в конце, без отскоков).
     // Уход всегда быстрее появления — интерфейс не должен заставлять ждать.
     readonly property int dFast: 120     // наведение, цвет, нажатие

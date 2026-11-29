@@ -9,7 +9,7 @@ Text {
 
     text: icon
     color: Theme.text
-    font { family: Theme.iconFont; pixelSize: 16 }
+    font { family: Theme.barIconFont; pixelSize: Theme.barIconSize }
     anchors.verticalCenter: parent?.verticalCenter
     opacity: mouse.containsMouse ? 0.75 : 1
 
