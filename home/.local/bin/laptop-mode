@@ -1,0 +1,104 @@
+#!/usr/bin/env bash
+# Режим «ноутбук»: центральный монитор (DP-3) показывает ноутбук, поэтому ПК временно его не использует.
+#   laptop-mode [toggle|on|off|status]
+# Флаг читает hyprland.lua, чтобы перечитывание конфига не включило монитор обратно.
+# Флаг лежит в XDG_RUNTIME_DIR и после перезагрузки пропадает.
+
+flag="$XDG_RUNTIME_DIR/laptop-mode"
+moved="$flag.windows"
+log="$XDG_RUNTIME_DIR/hypr/$HYPRLAND_INSTANCE_SIGNATURE/hyprland.log"
+# должно совпадать с hyprland.lua
+monitor='output = "DP-3", mode = "2560x1440@200", position = "1920x240", scale = 1'
+
+exec 9>"$XDG_RUNTIME_DIR/laptop-mode.lock"
+flock -n 9 || exit 0
+
+say() { notify-send -a "Мониторы" "$1" "$2"; echo "$1: $2"; }
+
+disable_output() { hyprctl eval 'hl.monitor({ output = "DP-3", disabled = true })' >/dev/null; }
+enable_output() { hyprctl eval "hl.monitor({ $monitor, disabled = false })" >/dev/null; }
+
+# после повторного включения выход может застрять в цикле modeset, как DP-1 при входе
+modeset_looping() {
+    [[ -r "$log" ]] || return 1
+    local before
+    before=$(grep -c 'failed to commit' "$log")
+    sleep 3
+    (( $(grep -c 'failed to commit' "$log") - before > 20 ))
+}
+
+move_window() { hyprctl eval "hl.dispatch(hl.dsp.window.move({ workspace = $2, follow = false, window = \"address:$1\" }))" >/dev/null; }
+
+window_workspace() { hyprctl clients -j | jq -r --arg a "$1" '.[] | select(.address == $a) | .workspace.id'; }
+
+# каждый занятый стол центрального монитора (1-10) переезжает на свободный стол боковых (11-30)
+park_windows() {
+    local clients source target address
+    clients=$(hyprctl clients -j)
+    : > "$moved"
+    target=11
+    for source in $(jq -r '[.[] | .workspace.id | select(. >= 1 and . <= 10)] | unique | .[]' <<<"$clients"); do
+        while (( target <= 30 )) && jq -e --argjson t "$target" 'any(.[]; .workspace.id == $t)' <<<"$clients" >/dev/null; do
+            target=$(( target + 1 ))
+        done
+        (( target <= 30 )) || break
+        for address in $(jq -r --argjson s "$source" '.[] | select(.workspace.id == $s) | .address' <<<"$clients"); do
+            move_window "$address" "$target"
+            echo "$address $source $target" >> "$moved"
+        done
+        target=$(( target + 1 ))
+    done
+}
+
+# обратно возвращаются только окна, которые ты сам никуда не перенёс
+restore_windows() {
+    local address source target
+    [[ -r "$moved" ]] || return 0
+    while read -r address source target; do
+        [[ "$(window_workspace "$address")" == "$target" ]] && move_window "$address" "$source"
+    done < "$moved"
+    rm -f "$moved"
+}
+
+turn_on() {
+    local active others
+    active=$(hyprctl monitors -j | jq '[.[] | select(.name != "DP-3")] | length')
+    if (( active == 0 )); then
+        say "Режим «ноутбук» не включён" "Нет другого монитора: иначе не останется ни одного экрана"
+        return 1
+    fi
+    hyprctl monitors -j | jq -r '.[] | "\(.name) \(.activeWorkspace.id)"' > "$flag"
+    park_windows
+    disable_output
+    say "Режим «ноутбук» включён" "Центральный монитор отдан ноутбуку. Вернуть: Super+Shift+O"
+}
+
+turn_off() {
+    local saved attempt name id
+    saved=$(cat "$flag" 2>/dev/null)
+    enable_output
+    sleep 2
+    for attempt in 1 2 3; do
+        modeset_looping || break
+        logger -t laptop-mode -- "цикл modeset после включения DP-3, попытка $attempt"
+        disable_output
+        sleep 3
+        enable_output
+        sleep 2
+    done
+    restore_windows
+    rm -f "$flag"
+    while read -r name id; do
+        [[ -n "$id" ]] || continue
+        hyprctl eval "hl.dispatch(hl.dsp.focus({ monitor = \"$name\" })) hl.dispatch(hl.dsp.focus({ workspace = $id }))" >/dev/null
+    done < <(sort -r <<<"$saved" | awk '$1 != "DP-3"; $1 == "DP-3" { last = $0 } END { if (last != "") print last }')
+    say "Режим «ноутбук» выключен" "Центральный монитор снова у компьютера"
+}
+
+case "${1:-toggle}" in
+    on) [[ -e "$flag" ]] || turn_on ;;
+    off) [[ -e "$flag" ]] && turn_off ;;
+    toggle) if [[ -e "$flag" ]]; then turn_off; else turn_on; fi ;;
+    status) if [[ -e "$flag" ]]; then echo on; else echo off; fi ;;
+    *) echo "использование: laptop-mode [toggle|on|off|status]" >&2; exit 2 ;;
+esac

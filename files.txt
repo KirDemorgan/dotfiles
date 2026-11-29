@@ -33,3 +33,4 @@
 .local/share/applications/org.kde.dolphin.desktop
 .local/bin/fix-dp1
 .config/sddm-liquid
+.local/bin/laptop-mode

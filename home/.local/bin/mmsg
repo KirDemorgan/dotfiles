@@ -192,6 +192,9 @@ def dispatch(argv):
     if cmd == "view":
         wid = active_base() + int(rest[0])
         dispatch_lua("hl.dsp.focus({ workspace = %d })" % wid)
+    elif cmd == "tagsilent":
+        if win:
+            dispatch_lua("hl.dsp.window.move({ workspace = %d, follow = false, %s })" % (active_base() + int(rest[0]), win))
     elif cmd == "focusid":
         dispatch_lua("hl.dsp.focus({ %s })" % window_arg(extra + rest))
     elif cmd == "killclient":

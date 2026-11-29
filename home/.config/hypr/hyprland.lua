@@ -10,6 +10,12 @@ hl.monitor({ output = "", mode = "preferred", position = "auto", scale = "auto" 
 hl.monitor({ output = "DP-1", mode = "1920x1080@144", position = "0x420",    scale = 1 })
 hl.monitor({ output = "DP-3", mode = "2560x1440@200", position = "1920x240", scale = 1 })
 hl.monitor({ output = "DP-2", mode = "1920x1080@165", position = "4480x0",   scale = 1, transform = 1 })
+-- режим «ноутбук» (laptop-mode): пока есть флаг, центральный монитор не используется
+local laptopFlag = io.open((os.getenv("XDG_RUNTIME_DIR") or "/tmp") .. "/laptop-mode", "r")
+if laptopFlag then
+    laptopFlag:close()
+    hl.monitor({ output = "DP-3", disabled = true })
+end
 
 ---------------- ОКРУЖЕНИЕ ----------------
 local path = os.getenv("PATH") or "/usr/local/bin:/usr/bin:/bin"
@@ -166,8 +172,14 @@ if saved then
     saved:close()
 end
 
+local function laptopModeActive()
+    local flag = io.open((os.getenv("XDG_RUNTIME_DIR") or "/tmp") .. "/laptop-mode", "r")
+    if flag then flag:close() end
+    return flag ~= nil
+end
+
 local function rememberPlace(w, ws)
-    if not w or w.floating or not PLACE_APPS[w.class] then return end
+    if not w or w.floating or not PLACE_APPS[w.class] or laptopModeActive() then return end
     ws = ws or w.workspace
     if not ws or ws.special or not ws.id or ws.id < 1 or places[w.class] == ws.id then return end
     places[w.class] = ws.id
@@ -177,8 +189,44 @@ local function rememberPlace(w, ws)
     file:close()
 end
 
-hl.on("window.move_to_workspace", rememberPlace)
+-- порядок на общем столе: меньшее число — выше (на горизонтальном мониторе — левее)
+PLACE_ORDER = { ["discord"] = 1, ["org.telegram.desktop"] = 2 }
+
+local function keepOrder()
+    local byWorkspace = {}
+    for _, w in ipairs(hl.get_windows()) do
+        local ws = w.workspace
+        if PLACE_ORDER[w.class] and w.mapped and not w.floating and ws then
+            byWorkspace[ws.id] = byWorkspace[ws.id] or {}
+            table.insert(byWorkspace[ws.id], w)
+        end
+    end
+    for _, windows in pairs(byWorkspace) do
+        if #windows == 2 then
+            table.sort(windows, function(a, b)
+                if a.at.y ~= b.at.y then return a.at.y < b.at.y end
+                return a.at.x < b.at.x
+            end)
+            if PLACE_ORDER[windows[1].class] > PLACE_ORDER[windows[2].class] then
+                hl.dispatch(hl.dsp.window.swap({ window = "address:" .. windows[1].address, target = "address:" .. windows[2].address }))
+            end
+        end
+    end
+end
+
+-- задержка нужна, чтобы раскладка успела расставить новое окно
+local function keepOrderSoon(w)
+    if w and PLACE_ORDER[w.class] and not laptopModeActive() then
+        hl.timer(keepOrder, { timeout = 600, type = "oneshot" })
+    end
+end
+
+hl.on("window.move_to_workspace", function(w, ws)
+    rememberPlace(w, ws)
+    keepOrderSoon(w)
+end)
 hl.on("window.close", function(w) rememberPlace(w) end)
+hl.on("window.open", keepOrderSoon)
 
 hl.on("window.open", function(w)
     local ws = w and w.workspace
@@ -246,6 +294,7 @@ hl.bind("SUPER + D",         hl.dsp.window.fullscreen({ mode = "maximized" }))
 hl.bind("SUPER + SHIFT + F", hl.dsp.window.fullscreen({ mode = "fullscreen" }))
 hl.bind("SUPER + SHIFT + P", hl.dsp.window.pin())
 hl.bind("SUPER + SHIFT + R", run("hyprctl reload"))
+hl.bind("SUPER + SHIFT + O", run(bin .. "laptop-mode"))
 hl.bind("SUPER + SHIFT + M", run(bin .. "wm quit"))
 
 for _, d in ipairs({ "left", "right", "up", "down" }) do
