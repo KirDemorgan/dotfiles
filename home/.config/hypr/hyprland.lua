@@ -28,6 +28,7 @@ hl.env("__GLX_VENDOR_LIBRARY_NAME", "nvidia")
 ---------------- АВТОЗАПУСК ----------------
 -- блокировки, гашения экранов и сна по простою здесь нет намеренно
 hl.on("hyprland.start", function()
+    hl.exec_cmd(bin .. "fix-dp1")
     hl.exec_cmd("throne")
     hl.exec_cmd("awww-daemon")
     hl.exec_cmd("sh -c 'sleep 1.5; awww restore'")

@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# DP-1 на NVIDIA после входа может застрять в бесконечном modeset ("atomic drm request: failed to commit"):
+# Hyprland занимает целое ядро, курсор зависает. Лечится выключением и повторным включением выхода.
+# Параметры monitor должны совпадать с hyprland.lua.
+
+log="$XDG_RUNTIME_DIR/hypr/$HYPRLAND_INSTANCE_SIGNATURE/hyprland.log"
+monitor='output = "DP-1", mode = "1920x1080@144", position = "0x420", scale = 1'
+attempts=3
+
+[[ -r "$log" ]] || exit 1
+exec 9>"$XDG_RUNTIME_DIR/fix-dp1.lock"
+flock -n 9 || exit 0
+
+errors() { grep -c 'failed to commit' "$log"; }
+
+looping() {
+    local before
+    before=$(errors)
+    sleep 3
+    (( $(errors) - before > 20 ))
+}
+
+report() { logger -t fix-dp1 -- "$1"; echo "$1"; }
+
+watch_seconds=${1:-45}
+deadline=$(( SECONDS + watch_seconds ))
+fixed=0
+
+while :; do
+    if looping; then
+        if (( fixed >= attempts )); then
+            report "сбой DP-1 не устранён за $attempts попытки"
+            exit 1
+        fi
+        fixed=$(( fixed + 1 ))
+        report "сбой DP-1, перезапуск выхода, попытка $fixed"
+        hyprctl eval 'hl.monitor({ output = "DP-1", disabled = true })' >/dev/null
+        sleep 3
+        hyprctl eval "hl.monitor({ $monitor, disabled = false })" >/dev/null
+        sleep 4
+    elif (( SECONDS >= deadline )); then
+        break
+    fi
+done
+
+report "DP-1 работает без цикла ошибок (перезапусков: $fixed)"

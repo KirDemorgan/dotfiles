@@ -31,3 +31,4 @@
 .config/systemd/user/plasma-dolphin.service.d/10-glass.conf
 .local/bin/dolphin
 .local/share/applications/org.kde.dolphin.desktop
+.local/bin/fix-dp1

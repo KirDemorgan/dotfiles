@@ -30,6 +30,7 @@ gsettings set org.gnome.desktop.interface gtk-theme Adwaita-dark
 | Мониторы (сейчас DP-1 слева, DP-3 в центре, DP-2 вертикально) | `.config/hypr/hyprland.lua`, раздел «МОНИТОРЫ» |
 | Номера рабочих столов по мониторам | `wsBase` в `hyprland.lua`, `quickshell/lite/Mango.qml`, `.local/bin/mmsg` |
 | Основной монитор | `quickshell/lite/Theme.qml`, `quickshell/lock/Theme.qml`, `.local/bin/wallpick` |
+| Обход сбоя DP-1 на NVIDIA при входе (на другом компьютере проверь или убери из автозапуска) | `.local/bin/fix-dp1` |
 | Переменные NVIDIA | раздел «ОКРУЖЕНИЕ» в `hyprland.lua` |
 | Скрытые аудиовходы | `.config/wireplumber/...` (на другом компьютере этот файл не нужен) |
 | Город для погоды | `quickshell/lite/Weather.qml` |
