@@ -39,3 +39,4 @@ sddm
 xorg-xrandr
 xorg-setxkbmap
 qt6-declarative
+libva-nvidia-driver

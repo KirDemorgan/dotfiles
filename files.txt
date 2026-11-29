@@ -34,3 +34,4 @@
 .local/bin/fix-dp1
 .config/sddm-liquid
 .local/bin/laptop-mode
+.config/chrome-flags.conf
