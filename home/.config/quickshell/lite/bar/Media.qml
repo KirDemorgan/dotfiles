@@ -6,6 +6,7 @@ import qs
 // ЛКМ — окно плеера, СКМ — пауза/играть, ПКМ — следующий, колесо — громкость плеера.
 Item {
     id: root
+    property real maxTextWidth: -1
     readonly property string label: Player.label.length > 48 ? Player.label.slice(0, 47) + "…" : Player.label
     visible: label !== ""
     anchors.verticalCenter: parent?.verticalCenter
@@ -20,6 +21,8 @@ Item {
         Cover { size: 22; radius: 6; anchors.verticalCenter: parent.verticalCenter; showPause: true }
         Text {
             text: root.label
+            width: root.maxTextWidth > 0 ? Math.min(implicitWidth, root.maxTextWidth) : implicitWidth
+            elide: Text.ElideRight
             color: Player.playing ? Theme.text : Theme.muted
             font { family: Theme.font; pixelSize: 13 }
             anchors.verticalCenter: parent.verticalCenter

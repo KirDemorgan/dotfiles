@@ -18,6 +18,8 @@ Variants {
         readonly property bool primary: modelData.name === Theme.primaryMonitor
         readonly property string scope: primary ? "primary" : "secondary"
         property var widgetItems: ({})
+        // на вертикальном мониторе длинные тексты наезжают на соседние острова
+        readonly property bool narrow: modelData.width < 1400
 
         Component.onCompleted: BarLayout.registerBar(modelData.name, bar)
         Component.onDestruction: BarLayout.unregisterBar(modelData.name, bar)
@@ -60,7 +62,7 @@ Variants {
         readonly property var activeTop: ToplevelManager.activeToplevel
         function shown(id) {
             switch (id) {
-            case "title": return (activeTop?.title ?? "") !== "" && (activeTop?.screens ?? []).some(s => s.name === modelData.name)
+            case "title": return !narrow && (activeTop?.title ?? "") !== "" && (activeTop?.screens ?? []).some(s => s.name === modelData.name)
             case "recording": return Shot.recording
             case "pomodoro": return Pomodoro.running
             case "weather": return Weather.loaded
@@ -115,7 +117,7 @@ Variants {
         Component { id: cRecording; Recording {} }
         Component { id: cPomodoro; PomodoroPill {} }
         Component { id: cWeather; WeatherPill {} }
-        Component { id: cMedia; Media {} }
+        Component { id: cMedia; Media { maxTextWidth: bar.narrow ? 170 : -1 } }
         Component { id: cStats; SystemStats {} }
         Component { id: cTray; Tray { window: bar } }
         Component { id: cPeriph; Peripherals {} }
