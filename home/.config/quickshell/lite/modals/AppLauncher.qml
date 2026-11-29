@@ -4,12 +4,12 @@ import Quickshell
 import Quickshell.Widgets
 import qs
 
-// Лаунчер: DesktopEntries (без парсинга .desktop руками), ↑/↓ — выбор, Enter — запуск
+// Лаунчер: DesktopEntries (без парсинга .desktop руками), стрелки — выбор в сетке, Enter — запуск
 ModalWindow {
     id: root
     name: "launcher"
-    cardWidth: 560
-    cardHeight: 520
+    cardWidth: 760
+    cardHeight: 560
 
     property string query: ""
     readonly property var apps: {
@@ -40,14 +40,19 @@ ModalWindow {
         entry.execute()
     }
 
+    function move(step) {
+        if (grid.count === 0) return
+        grid.currentIndex = Math.max(0, Math.min(grid.count - 1, grid.currentIndex + step))
+    }
+
     onKeyPressed: e => {
-        if (e.key === Qt.Key_Down) { list.incrementCurrentIndex(); e.accepted = true }
-        else if (e.key === Qt.Key_Up) { list.decrementCurrentIndex(); e.accepted = true }
-        else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) { launch(apps[list.currentIndex]); e.accepted = true }
+        if (e.key === Qt.Key_Down) { move(grid.columns); e.accepted = true }
+        else if (e.key === Qt.Key_Up) { move(-grid.columns); e.accepted = true }
+        else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) { launch(apps[grid.currentIndex]); e.accepted = true }
     }
     Connections {
         target: Demo
-        function onQueryChanged() { input.text = Demo.query; root.query = Demo.query; list.currentIndex = 0 }
+        function onQueryChanged() { input.text = Demo.query; root.query = Demo.query; grid.currentIndex = 0 }
     }
 
     // поиск
@@ -73,7 +78,10 @@ ModalWindow {
             color: Theme.text
             selectionColor: Theme.primary
             font { family: Theme.font; pixelSize: 16 }
-            onTextChanged: { root.query = text; list.currentIndex = 0 }
+            onTextChanged: { root.query = text; grid.currentIndex = 0 }
+            // стрелки влево и вправо ходят по сетке, а не по тексту запроса
+            Keys.onLeftPressed: root.move(-1)
+            Keys.onRightPressed: root.move(1)
 
             Text {
                 visible: !input.text
@@ -84,59 +92,57 @@ ModalWindow {
         }
     }
 
-    ListView {
-        id: list
+    GridView {
+        id: grid
+        readonly property int columns: Math.max(1, Math.floor(width / 120))
         anchors { top: field.bottom; bottom: parent.bottom; left: parent.left; right: parent.right; margins: 14; topMargin: 10 }
         clip: true
         model: root.apps
-        spacing: 2
+        cellWidth: Math.floor(width / columns)
+        cellHeight: 116
         boundsBehavior: Flickable.StopAtBounds
         highlightMoveDuration: 0
-        highlight: Rectangle { radius: 12; color: Theme.strong }
+        highlight: Item {
+            Rectangle { anchors.fill: parent; anchors.margins: 4; radius: 12; color: Theme.strong }
+        }
 
         delegate: Item {
-            id: row
+            id: cell
             required property var modelData
             required property int index
-            width: list.width
-            height: 52
+            width: grid.cellWidth
+            height: grid.cellHeight
 
-            IconImage {
-                id: appIcon
-                anchors { left: parent.left; leftMargin: 12; verticalCenter: parent.verticalCenter }
-                implicitSize: 32
-                asynchronous: true
-                source: Quickshell.iconPath(row.modelData.icon, "application-x-executable")
-            }
             Column {
-                anchors { left: appIcon.right; leftMargin: 14; right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
-                Text {
-                    width: parent.width
-                    text: row.modelData.name
-                    elide: Text.ElideRight
-                    color: row.ListView.isCurrentItem ? Theme.primary : Theme.text
-                    font { family: Theme.font; pixelSize: 15; weight: Font.Medium }
+                anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; margins: 10 }
+                spacing: 10
+
+                IconImage {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    implicitSize: 56
+                    asynchronous: true
+                    source: Quickshell.iconPath(cell.modelData.icon, "application-x-executable")
                 }
                 Text {
                     width: parent.width
-                    visible: text !== ""
-                    text: row.modelData.genericName || row.modelData.comment || ""
+                    text: cell.modelData.name
+                    horizontalAlignment: Text.AlignHCenter
                     elide: Text.ElideRight
-                    color: Theme.muted
-                    font { family: Theme.font; pixelSize: 12 }
+                    color: cell.GridView.isCurrentItem ? Theme.primary : Theme.text
+                    font { family: Theme.font; pixelSize: 13; weight: Font.Medium }
                 }
             }
             MouseArea {
                 anchors.fill: parent
                 hoverEnabled: true
-                onEntered: list.currentIndex = row.index
-                onClicked: root.launch(row.modelData)
+                onEntered: grid.currentIndex = cell.index
+                onClicked: root.launch(cell.modelData)
             }
         }
 
         Text {
             anchors.centerIn: parent
-            visible: list.count === 0
+            visible: grid.count === 0
             text: "Ничего не найдено"
             color: Theme.faint
             font { family: Theme.font; pixelSize: 14 }
