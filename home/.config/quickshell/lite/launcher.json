@@ -1,0 +1,15 @@
+{
+    "service": [
+        "cmake-gui",
+        "htop",
+        "kvantummanager",
+        "assistant",
+        "qdbusviewer",
+        "linguist",
+        "designer",
+        "qv4l2",
+        "qvidcap",
+        "uuctl",
+        "vim"
+    ]
+}

@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell
+import Quickshell.Io
 import Quickshell.Widgets
 import qs
 
@@ -13,9 +14,55 @@ ModalWindow {
 
     property string query: ""
     property int current: 0
-    // эти программы показываются нижним блоком; всё новое попадает в верхний
-    readonly property var serviceIds: ["cmake-gui", "htop", "kvantummanager", "assistant", "qdbusviewer",
-        "linguist", "designer", "qv4l2", "qvidcap", "uuctl", "vim"]
+    // программы из этого списка показываются нижним блоком; всё новое попадает в верхний
+    readonly property var serviceIds: settings.service ?? []
+
+    FileView {
+        path: Quickshell.shellDir + "/launcher.json"
+        blockLoading: true
+        onAdapterUpdated: writeAdapter()
+        onLoadFailed: err => { if (err === FileViewError.FileNotFound) writeAdapter() }
+
+        JsonAdapter {
+            id: settings
+            property var service: []
+        }
+    }
+
+    property var menuApp: null
+    property point menuPoint: Qt.point(0, 0)
+    property int menuIndex: 0
+    captureEscape: menuApp !== null
+
+    // команды контекстного меню: новая команда — ещё один объект { label, icon, run }
+    function actionsFor(app) {
+        if (!app) return []
+        const service = serviceIds.includes(app.id)
+        return [
+            { label: service ? "Переместить в программы" : "Переместить в служебные",
+              icon: service ? "\uf062" : "\uf063",
+              run: () => setService(app.id, !service) }
+        ]
+    }
+
+    function setService(id, service) {
+        const rest = serviceIds.filter(x => x !== id)
+        settings.service = service ? rest.concat([id]) : rest
+        current = 0
+        grid.contentY = 0
+    }
+
+    function openMenu(index, point) {
+        current = index
+        menuPoint = point
+        menuIndex = 0
+        menuApp = apps[index] ?? null
+    }
+
+    function runAction(action) {
+        menuApp = null
+        if (action) action.run()
+    }
     readonly property var found: {
         const q = query.trim().toLowerCase()
         const all = DesktopEntries.applications.values.filter(a => !a.noDisplay)
@@ -102,7 +149,21 @@ ModalWindow {
     }
 
     onKeyPressed: e => {
-        if (e.key === Qt.Key_Down) { moveRow(1); e.accepted = true }
+        if (menuApp !== null) {
+            const actions = actionsFor(menuApp)
+            if (e.key === Qt.Key_Escape) menuApp = null
+            else if (e.key === Qt.Key_Down) menuIndex = Math.min(actions.length - 1, menuIndex + 1)
+            else if (e.key === Qt.Key_Up) menuIndex = Math.max(0, menuIndex - 1)
+            else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) runAction(actions[menuIndex])
+            e.accepted = true
+            return
+        }
+        const cell = placement.cells[current]
+        if (cell && (e.key === Qt.Key_Menu || (e.key === Qt.Key_F10 && (e.modifiers & Qt.ShiftModifier)))) {
+            openMenu(current, grid.mapToItem(menuLayer, cell.x + cellWidth / 2, cell.y - grid.contentY + cellHeight / 2))
+            e.accepted = true
+        }
+        else if (e.key === Qt.Key_Down) { moveRow(1); e.accepted = true }
         else if (e.key === Qt.Key_Up) { moveRow(-1); e.accepted = true }
         else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) { launch(apps[current]); e.accepted = true }
     }
@@ -134,7 +195,7 @@ ModalWindow {
             color: Theme.text
             selectionColor: Theme.primary
             font { family: Theme.font; pixelSize: 16 }
-            onTextChanged: { root.query = text; root.current = 0; grid.contentY = 0 }
+            onTextChanged: { root.query = text; root.current = 0; root.menuApp = null; grid.contentY = 0 }
             // стрелки влево и вправо ходят по сетке, а не по тексту запроса
             Keys.onLeftPressed: root.move(-1)
             Keys.onRightPressed: root.move(1)
@@ -223,8 +284,12 @@ ModalWindow {
                 MouseArea {
                     anchors.fill: parent
                     hoverEnabled: true
+                    acceptedButtons: Qt.LeftButton | Qt.RightButton
                     onEntered: root.current = cell.index
-                    onClicked: root.launch(cell.modelData)
+                    onClicked: mouse => {
+                        if (mouse.button === Qt.RightButton) root.openMenu(cell.index, mapToItem(menuLayer, mouse.x, mouse.y))
+                        else root.launch(cell.modelData)
+                    }
                 }
             }
         }
@@ -236,5 +301,79 @@ ModalWindow {
         text: "Ничего не найдено"
         color: Theme.faint
         font { family: Theme.font; pixelSize: 14 }
+    }
+
+    Item {
+        id: menuLayer
+        anchors.fill: parent
+        z: 100
+        visible: root.menuApp !== null
+
+        // щелчок мимо меню закрывает только меню
+        MouseArea {
+            anchors.fill: parent
+            hoverEnabled: true
+            acceptedButtons: Qt.AllButtons
+            onPressed: root.menuApp = null
+            onWheel: wheel => wheel.accepted = true
+        }
+
+        Rectangle {
+            id: menu
+            width: 250
+            height: menuColumn.implicitHeight + 12
+            x: Math.max(8, Math.min(menuLayer.width - width - 8, root.menuPoint.x))
+            y: Math.max(8, Math.min(menuLayer.height - height - 8, root.menuPoint.y))
+            radius: 14
+            color: Qt.rgba(0.07, 0.08, 0.12, 0.96)
+            border { width: 1; color: Theme.rim }
+
+            MouseArea { anchors.fill: parent }
+
+            Column {
+                id: menuColumn
+                anchors { left: parent.left; right: parent.right; top: parent.top; margins: 6 }
+                spacing: 2
+
+                Repeater {
+                    model: root.actionsFor(root.menuApp)
+
+                    Rectangle {
+                        id: entry
+                        required property var modelData
+                        required property int index
+                        width: menuColumn.width
+                        height: 34
+                        radius: 9
+                        color: root.menuIndex === index ? Theme.strong : "transparent"
+
+                        Row {
+                            anchors { left: parent.left; leftMargin: 12; verticalCenter: parent.verticalCenter }
+                            spacing: 10
+
+                            Text {
+                                text: entry.modelData.icon
+                                color: Theme.primary
+                                font { family: Theme.iconFont; pixelSize: 13 }
+                                anchors.verticalCenter: parent.verticalCenter
+                            }
+                            Text {
+                                text: entry.modelData.label
+                                color: Theme.text
+                                font { family: Theme.font; pixelSize: 13 }
+                                anchors.verticalCenter: parent.verticalCenter
+                            }
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onEntered: root.menuIndex = entry.index
+                            onClicked: root.runAction(entry.modelData)
+                        }
+                    }
+                }
+            }
+        }
     }
 }
