@@ -129,6 +129,37 @@ local function wsid(i)
     return (m and wsBase[m.name] or 0) + i
 end
 
+---------------- НОВОЕ ОКНО — НА СВОБОДНОМ СТОЛЕ ----------------
+-- эти классы остаются там, куда их ставят правила окон
+local keepPlace = { Throne = true }
+
+local function tiledNeighbours(w)
+    local count = 0
+    for _, other in ipairs(hl.get_workspace_windows(w.workspace)) do
+        if other.address ~= w.address and other.mapped and not other.floating then count = count + 1 end
+    end
+    return count
+end
+
+local function nextFreeWorkspace(base, current)
+    for step = 1, 9 do
+        local id = base + (current - base - 1 + step) % 10 + 1
+        local ws = hl.get_workspace(id)
+        if not ws or ws.windows == 0 then return id end
+    end
+end
+
+hl.on("window.open", function(w)
+    local ws = w and w.workspace
+    if not ws or ws.special or w.floating or w.pinned or keepPlace[w.class] then return end
+    local base = ws.monitor and wsBase[ws.monitor.name]
+    if not base or tiledNeighbours(w) == 0 then return end
+    local target = nextFreeWorkspace(base, ws.id)
+    if target then
+        hl.dispatch(hl.dsp.window.move({ workspace = target, follow = true, window = "address:" .. w.address }))
+    end
+end)
+
 ---------------- ОКНА ----------------
 hl.window_rule({ name = "throne-left", match = { class = "^Throne$" }, monitor = "DP-1", workspace = "11" })
 hl.window_rule({ name = "suppress-maximize-events", match = { class = ".*" }, suppress_event = "maximize" })
