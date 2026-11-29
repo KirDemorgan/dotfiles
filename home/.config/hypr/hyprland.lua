@@ -190,7 +190,7 @@ local function rememberPlace(w, ws)
 end
 
 -- порядок на общем столе: меньшее число — выше (на горизонтальном мониторе — левее)
-PLACE_ORDER = { ["discord"] = 1, ["org.telegram.desktop"] = 2 }
+PLACE_ORDER = { ["org.telegram.desktop"] = 1, ["discord"] = 2 }
 
 local function keepOrder()
     local byWorkspace = {}
