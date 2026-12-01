@@ -194,7 +194,8 @@ end
 -- порядок на общем столе: меньшее число — выше (на горизонтальном мониторе — левее)
 PLACE_ORDER = { ["org.telegram.desktop"] = 1, ["discord"] = 2 }
 
-local function keepOrder()
+-- за один проход меняется одна пара: позициям нужно время обновиться, поэтому проходы повторяются
+local function keepOrder(passes)
     local byWorkspace = {}
     for _, w in ipairs(hl.get_windows()) do
         local ws = w.workspace
@@ -203,31 +204,52 @@ local function keepOrder()
             table.insert(byWorkspace[ws.id], w)
         end
     end
+    local swapped = false
     for _, windows in pairs(byWorkspace) do
-        if #windows == 2 then
-            table.sort(windows, function(a, b)
-                if a.at.y ~= b.at.y then return a.at.y < b.at.y end
-                return a.at.x < b.at.x
-            end)
-            if PLACE_ORDER[windows[1].class] > PLACE_ORDER[windows[2].class] then
-                hl.dispatch(hl.dsp.window.swap({ window = "address:" .. windows[1].address, target = "address:" .. windows[2].address }))
+        table.sort(windows, function(a, b)
+            if a.at.y ~= b.at.y then return a.at.y < b.at.y end
+            return a.at.x < b.at.x
+        end)
+        for i = 1, #windows - 1 do
+            if PLACE_ORDER[windows[i].class] > PLACE_ORDER[windows[i + 1].class] then
+                hl.dispatch(hl.dsp.window.swap({ window = "address:" .. windows[i].address, target = "address:" .. windows[i + 1].address }))
+                swapped = true
+                break
             end
         end
     end
-end
-
--- задержка нужна, чтобы раскладка успела расставить новое окно
-local function keepOrderSoon(w)
-    if w and PLACE_ORDER[w.class] and not laptopModeActive() then
-        hl.timer(keepOrder, { timeout = 600, type = "oneshot" })
+    if swapped and passes > 1 then
+        hl.timer(function() keepOrder(passes - 1) end, { timeout = 400, type = "oneshot" })
     end
 end
+
+-- задержка нужна, чтобы раскладка успела расставить окна
+local function keepOrderSoon(w)
+    if w and PLACE_ORDER[w.class] and not laptopModeActive() then
+        hl.timer(function() keepOrder(6) end, { timeout = 600, type = "oneshot" })
+    end
+end
+
+-- перетаскивание мышью не всегда сообщает о переезде, поэтому места ещё и сверяются раз в 10 с
+hl.timer(function()
+    local seen = {}
+    for _, w in ipairs(hl.get_windows()) do
+        if PLACE_APPS[w.class] and w.mapped and not w.floating and not seen[w.class] then
+            seen[w.class] = true
+            rememberPlace(w)
+        end
+    end
+end, { timeout = 10000, type = "repeat" })
 
 hl.on("window.move_to_workspace", function(w, ws)
     rememberPlace(w, ws)
     keepOrderSoon(w)
 end)
-hl.on("window.close", function(w) rememberPlace(w) end)
+-- после закрытия окна-заставки порядок проверяется ещё раз
+hl.on("window.close", function(w)
+    rememberPlace(w)
+    keepOrderSoon(w)
+end)
 hl.on("window.open", keepOrderSoon)
 
 hl.on("window.open", function(w)
