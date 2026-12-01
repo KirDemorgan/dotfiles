@@ -36,7 +36,7 @@ Singleton {
     ]
     readonly property var defaults: ({
         primary: {
-            left: ["tags", "+layout", "title"],
+            left: ["tags", "title"],
             center: ["launcher", "+clock", "+kbd"],
             right: ["recording", "pomodoro", "weather", "media", "stats", "periph", "net", "tray", "bell", "status"]
         },

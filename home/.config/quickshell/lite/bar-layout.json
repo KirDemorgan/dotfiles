@@ -2,7 +2,6 @@
   "primary": {
     "left": [
       "tags",
-      "+layout",
       "title"
     ],
     "center": [
@@ -29,8 +28,7 @@
       "title"
     ],
     "center": [
-      "layout",
-      "+weather",
+      "weather",
       "+clock",
       "+media"
     ],
