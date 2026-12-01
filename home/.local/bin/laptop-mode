@@ -9,14 +9,25 @@ moved="$flag.windows"
 log="$XDG_RUNTIME_DIR/hypr/$HYPRLAND_INSTANCE_SIGNATURE/hyprland.log"
 # должно совпадать с hyprland.lua
 monitor='output = "DP-3", mode = "2560x1440@200", position = "1920x240", scale = 1'
+right='output = "DP-2", mode = "1920x1080@165", scale = 1, transform = 1'
 
 exec 9>"$XDG_RUNTIME_DIR/laptop-mode.lock"
 flock -n 9 || exit 0
 
 say() { notify-send -a "Мониторы" "$1" "$2"; echo "$1: $2"; }
 
-disable_output() { hyprctl eval 'hl.monitor({ output = "DP-3", disabled = true })' >/dev/null; }
-enable_output() { hyprctl eval "hl.monitor({ $monitor, disabled = false })" >/dev/null; }
+place_right() { hyprctl eval "hl.monitor({ $right, position = \"$1\" })" >/dev/null; }
+# без центрального монитора правый придвигается вплотную к левому, иначе курсор не перейдёт через разрыв
+disable_output() {
+    hyprctl eval 'hl.monitor({ output = "DP-3", disabled = true })' >/dev/null
+    sleep 1
+    place_right 1920x0
+}
+enable_output() {
+    place_right 4480x0
+    sleep 1
+    hyprctl eval "hl.monitor({ $monitor, disabled = false })" >/dev/null
+}
 
 # после повторного включения выход может застрять в цикле modeset, как DP-1 при входе
 modeset_looping() {

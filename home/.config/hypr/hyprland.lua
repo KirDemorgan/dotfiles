@@ -15,6 +15,8 @@ local laptopFlag = io.open((os.getenv("XDG_RUNTIME_DIR") or "/tmp") .. "/laptop-
 if laptopFlag then
     laptopFlag:close()
     hl.monitor({ output = "DP-3", disabled = true })
+    -- правый монитор вплотную к левому, чтобы курсор переходил между ними
+    hl.monitor({ output = "DP-2", mode = "1920x1080@165", position = "1920x0", scale = 1, transform = 1 })
 end
 
 ---------------- ОКРУЖЕНИЕ ----------------
